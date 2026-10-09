@@ -1,0 +1,348 @@
+import {
+  draw,
+  drawCircle,
+  drawRectangle,
+  makeBaseBox,
+  makeCompound,
+  makeCylinder,
+  makeSphere,
+  measureVolume,
+  type AnyShape,
+  type Shape3D,
+} from "replicad";
+import { add, dot, planeNormal, planeToWorld, projectBBox, scale } from "../planes";
+import { closedLoops } from "../sketch";
+import type {
+  BodyMesh,
+  BooleanFeature,
+  BoxFeature,
+  ChamferFeature,
+  CircleEntity,
+  CylinderFeature,
+  EvalResult,
+  ExtrudeFeature,
+  FeatureError,
+  FilletFeature,
+  HoleFeature,
+  ProjectFile,
+  RebuildResult,
+  RectangleEntity,
+  SketchFeature,
+  SphereFeature,
+  TransformFeature,
+  Vec3,
+} from "../types";
+
+const DISPLAY_MESH = { tolerance: 0.08, angularTolerance: 0.22 };
+const EXPORT_MESH = { tolerance: 0.02, angularTolerance: 0.12, binary: true as const };
+
+type Body = {
+  featureId: string;
+  name: string;
+  featureIds: string[];
+  shape: Shape3D;
+};
+
+type Build = {
+  bodies: Body[];
+  errors: FeatureError[];
+};
+
+function message(error: unknown): string {
+  if (error instanceof Error && error.message) return error.message;
+  return "A operação geométrica falhou.";
+}
+
+function asSolid(shape: AnyShape | Shape3D, failure: string): Shape3D {
+  if (shape && typeof (shape as Shape3D).boundingBox !== "undefined" && typeof (shape as Shape3D).fuse === "function") {
+    return shape as Shape3D;
+  }
+  throw new Error(failure);
+}
+
+function extrudeDrawing(
+  drawing: { sketchOnPlane: (plane: SketchFeature["plane"], origin: Vec3) => { extrude: (distance: number, config?: { extrusionDirection?: Vec3 }) => AnyShape } },
+  sketch: SketchFeature,
+  distance: number,
+  direction: Vec3,
+): Shape3D {
+  const sketched = drawing.sketchOnPlane(sketch.plane, sketch.origin);
+  return asSolid(sketched.extrude(distance, { extrusionDirection: direction }), "A extrusão não gerou um sólido.");
+}
+
+function extrudeRectangle(entity: RectangleEntity, sketch: SketchFeature, distance: number, direction: Vec3): Shape3D {
+  if (entity.width <= 0 || entity.height <= 0) throw new Error("O retângulo precisa de largura e altura positivas.");
+  const drawing = drawRectangle(entity.width, entity.height).translate(entity.centerX, entity.centerY);
+  return extrudeDrawing(drawing, sketch, distance, direction);
+}
+
+function extrudeCircle(entity: CircleEntity, sketch: SketchFeature, distance: number, direction: Vec3): Shape3D {
+  if (entity.radius <= 0) throw new Error("O círculo precisa de um raio positivo.");
+  const drawing = drawCircle(entity.radius).translate(entity.cx, entity.cy);
+  return extrudeDrawing(drawing, sketch, distance, direction);
+}
+
+function extrudeLoop(loop: [number, number][], sketch: SketchFeature, distance: number, direction: Vec3): Shape3D {
+  let pen = draw(loop[0]);
+  for (let i = 1; i < loop.length; i += 1) pen = pen.lineTo(loop[i]);
+  return extrudeDrawing(pen.close(), sketch, distance, direction);
+}
+
+function extrudeSketch(sketch: SketchFeature, feature: ExtrudeFeature): Shape3D {
+  const distance = Math.abs(feature.distance);
+  if (distance <= 0) throw new Error("A distância de extrusão deve ser maior que zero.");
+  const direction = planeNormal(sketch.plane, feature.direction);
+  const solids: Shape3D[] = [];
+
+  for (const entity of sketch.entities) {
+    if (entity.kind === "rectangle") solids.push(extrudeRectangle(entity, sketch, distance, direction));
+    if (entity.kind === "circle") solids.push(extrudeCircle(entity, sketch, distance, direction));
+  }
+
+  const lines = sketch.entities.filter((entity) => entity.kind === "line");
+  for (const loop of closedLoops(lines)) {
+    solids.push(extrudeLoop(loop, sketch, distance, direction));
+  }
+
+  if (solids.length === 0) throw new Error("O esboço não tem um perfil fechado.");
+  return solids.slice(1).reduce((shape, next) => shape.fuse(next), solids[0]);
+}
+
+function place(shape: Shape3D, position: Vec3, rotation: Vec3): Shape3D {
+  let next = shape;
+  const pivot: Vec3 = [0, 0, 0];
+  if (rotation[0]) next = next.rotate(rotation[0], pivot, [1, 0, 0]);
+  if (rotation[1]) next = next.rotate(rotation[1], pivot, [0, 1, 0]);
+  if (rotation[2]) next = next.rotate(rotation[2], pivot, [0, 0, 1]);
+  if (position.some((value) => value !== 0)) next = next.translate(position);
+  return next;
+}
+
+function makePrimitive(feature: BoxFeature | CylinderFeature | SphereFeature): Shape3D {
+  if (feature.type === "box") {
+    if (feature.width <= 0 || feature.depth <= 0 || feature.height <= 0) {
+      throw new Error("O cubo precisa de medidas positivas.");
+    }
+    return place(makeBaseBox(feature.width, feature.depth, feature.height), feature.position, feature.rotation);
+  }
+  if (feature.type === "cylinder") {
+    if (feature.radius <= 0 || feature.height <= 0) throw new Error("O cilindro precisa de raio e altura positivos.");
+    return place(makeCylinder(feature.radius, feature.height, [0, 0, 0], [0, 0, 1]), feature.position, feature.rotation);
+  }
+  if (feature.radius <= 0) throw new Error("A esfera precisa de um raio positivo.");
+  return makeSphere(feature.radius).translate(feature.position);
+}
+
+function lastBody(bodies: Body[], targetId?: string): Body {
+  const body = targetId ? bodies.find((item) => item.featureId === targetId) : bodies[bodies.length - 1];
+  if (!body) throw new Error("Não há sólido para esta operação.");
+  return body;
+}
+
+function holeCutter(feature: HoleFeature, target: Shape3D): Shape3D {
+  if (feature.diameter <= 0) throw new Error("O diâmetro do furo deve ser maior que zero.");
+  const normal = planeNormal(feature.plane, 1);
+  const anchor = planeToWorld(feature.plane, feature.origin, feature.position);
+  if (feature.through) {
+    const { min, max } = projectBBox(target.boundingBox.bounds, normal);
+    const margin = 0.5;
+    const depth = max - min + margin * 2;
+    const start = add(anchor, scale(normal, min - margin - dot(anchor, normal)));
+    return makeCylinder(feature.diameter / 2, depth, start, normal);
+  }
+  if (feature.depth <= 0) throw new Error("A profundidade do furo deve ser maior que zero.");
+  const start = add(anchor, scale(normal, -0.05));
+  return makeCylinder(feature.diameter / 2, feature.depth + 0.05, start, normal);
+}
+
+function applyBoolean(bodies: Body[], feature: BooleanFeature): void {
+  const target = bodies.find((body) => body.featureId === feature.targetId);
+  const tool = bodies.find((body) => body.featureId === feature.toolId);
+  if (!target || !tool || target === tool) throw new Error("A operação booleana precisa de dois sólidos.");
+  const result =
+    feature.operation === "fuse"
+      ? target.shape.fuse(tool.shape)
+      : feature.operation === "cut"
+        ? target.shape.cut(tool.shape)
+        : target.shape.intersect(tool.shape);
+  target.shape = result;
+  target.featureIds.push(feature.id, ...tool.featureIds);
+  const index = bodies.findIndex((body) => body.featureId === tool.featureId);
+  if (index >= 0) bodies.splice(index, 1);
+}
+
+function applyTransform(bodies: Body[], feature: TransformFeature): void {
+  const target = lastBody(bodies, feature.targetId);
+  const center = target.shape.boundingBox.center;
+  let shape = target.shape;
+  if (feature.rotation[0]) shape = shape.rotate(feature.rotation[0], center, [1, 0, 0]);
+  if (feature.rotation[1]) shape = shape.rotate(feature.rotation[1], center, [0, 1, 0]);
+  if (feature.rotation[2]) shape = shape.rotate(feature.rotation[2], center, [0, 0, 1]);
+  if (feature.translation.some((value) => value !== 0)) shape = shape.translate(feature.translation);
+  target.shape = shape;
+  target.featureIds.push(feature.id);
+}
+
+function applyFillet(bodies: Body[], feature: FilletFeature | ChamferFeature): void {
+  const target = lastBody(bodies, feature.targetId);
+  const amount = feature.type === "fillet" ? feature.radius : feature.distance;
+  if (amount <= 0) throw new Error("O raio deve ser maior que zero.");
+  target.shape = feature.type === "fillet" ? target.shape.fillet(amount) : target.shape.chamfer(amount);
+  target.featureIds.push(feature.id);
+}
+
+function commitExtrude(bodies: Body[], feature: ExtrudeFeature, shape: Shape3D): void {
+  if (feature.operation === "new" || bodies.length === 0) {
+    bodies.push({ featureId: feature.id, name: feature.name, featureIds: [feature.id, feature.sketchId], shape });
+    return;
+  }
+  const target = lastBody(bodies, feature.targetId);
+  target.shape = feature.operation === "add" ? target.shape.fuse(shape) : target.shape.cut(shape);
+  target.featureIds.push(feature.id, feature.sketchId);
+}
+
+export function buildProject(project: ProjectFile): Build {
+  const sketches = new Map<string, SketchFeature>();
+  const bodies: Body[] = [];
+  const errors: FeatureError[] = [];
+
+  for (const feature of project.features) {
+    try {
+      switch (feature.type) {
+        case "sketch":
+          sketches.set(feature.id, feature);
+          break;
+        case "box":
+        case "cylinder":
+        case "sphere":
+          bodies.push({
+            featureId: feature.id,
+            name: feature.name,
+            featureIds: [feature.id],
+            shape: makePrimitive(feature),
+          });
+          break;
+        case "extrude": {
+          const sketch = sketches.get(feature.sketchId);
+          if (!sketch) throw new Error("Esboço não encontrado.");
+          commitExtrude(bodies, feature, extrudeSketch(sketch, feature));
+          break;
+        }
+        case "hole": {
+          const target = lastBody(bodies, feature.targetId);
+          target.shape = target.shape.cut(holeCutter(feature, target.shape));
+          target.featureIds.push(feature.id);
+          break;
+        }
+        case "boolean":
+          applyBoolean(bodies, feature);
+          break;
+        case "transform":
+          applyTransform(bodies, feature);
+          break;
+        case "fillet":
+        case "chamfer":
+          applyFillet(bodies, feature);
+          break;
+        default:
+          break;
+      }
+    } catch (error) {
+      errors.push({ featureId: feature.id, message: message(error) });
+    }
+  }
+
+  return { bodies, errors };
+}
+
+function combinedBounds(bodies: Body[]): EvalResult["bbox"] {
+  if (bodies.length === 0) return null;
+  const min: Vec3 = [Infinity, Infinity, Infinity];
+  const max: Vec3 = [-Infinity, -Infinity, -Infinity];
+  for (const body of bodies) {
+    const [a, b] = body.shape.boundingBox.bounds;
+    for (let axis = 0; axis < 3; axis += 1) {
+      min[axis] = Math.min(min[axis], a[axis], b[axis]);
+      max[axis] = Math.max(max[axis], a[axis], b[axis]);
+    }
+  }
+  return { min, max };
+}
+
+export function evaluateProject(project: ProjectFile): EvalResult {
+  const built = buildProject(project);
+  const volume = built.bodies.reduce((sum, body) => sum + measureVolume(body.shape), 0);
+  return {
+    bbox: combinedBounds(built.bodies),
+    volume,
+    errors: built.errors,
+    bodyCount: built.bodies.length,
+    bodyIds: built.bodies.map((body) => body.featureId),
+  };
+}
+
+function edgeSegments(lines: number[], groups: { start: number; count: number; edgeId: number }[]): {
+  positions: Float32Array;
+  ids: Int32Array;
+} {
+  const positions: number[] = [];
+  const ids: number[] = [];
+  for (const group of groups) {
+    for (let i = 0; i < group.count - 1; i += 1) {
+      const a = (group.start + i) * 3;
+      const b = (group.start + i + 1) * 3;
+      positions.push(lines[a], lines[a + 1], lines[a + 2], lines[b], lines[b + 1], lines[b + 2]);
+      ids.push(group.edgeId);
+    }
+  }
+  return { positions: Float32Array.from(positions), ids: Int32Array.from(ids) };
+}
+
+export function meshProject(project: ProjectFile): RebuildResult {
+  const built = buildProject(project);
+  const bodies: BodyMesh[] = [];
+  for (const body of built.bodies) {
+    try {
+      const mesh = body.shape.mesh(DISPLAY_MESH);
+      const edges = body.shape.meshEdges(DISPLAY_MESH);
+      const segments = edgeSegments(edges.lines, edges.edgeGroups);
+      bodies.push({
+        featureId: body.featureId,
+        name: body.name,
+        featureIds: body.featureIds,
+        positions: Float32Array.from(mesh.vertices),
+        normals: Float32Array.from(mesh.normals),
+        indices: Uint32Array.from(mesh.triangles),
+        faceGroups: mesh.faceGroups,
+        edgePositions: segments.positions,
+        edgeIds: segments.ids,
+      });
+    } catch (error) {
+      built.errors.push({ featureId: body.featureId, message: message(error) });
+    }
+  }
+  const volume = built.bodies.reduce((sum, body) => sum + measureVolume(body.shape), 0);
+  return { bodies, bbox: combinedBounds(built.bodies), volume, errors: built.errors };
+}
+
+function compoundOf(bodies: Body[]): Shape3D {
+  if (bodies.length === 0) throw new Error("Não há sólido para exportar.");
+  if (bodies.length === 1) return bodies[0].shape;
+  return asSolid(makeCompound(bodies.map((body) => body.shape)), "Não foi possível agrupar os sólidos.");
+}
+
+export async function projectToSTL(project: ProjectFile): Promise<Uint8Array> {
+  const built = buildProject(project);
+  if (built.errors.length && built.bodies.length === 0) {
+    throw new Error(built.errors[0]?.message ?? "O modelo não pôde ser exportado.");
+  }
+  const blob = compoundOf(built.bodies).blobSTL(EXPORT_MESH);
+  return new Uint8Array(await blob.arrayBuffer());
+}
+
+export async function projectToSTEP(project: ProjectFile): Promise<Uint8Array> {
+  const built = buildProject(project);
+  if (built.bodies.length === 0) throw new Error("Não há sólido para exportar.");
+  const blob = compoundOf(built.bodies).blobSTEP();
+  return new Uint8Array(await blob.arrayBuffer());
+}

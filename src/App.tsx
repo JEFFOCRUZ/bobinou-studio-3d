@@ -1,0 +1,165 @@
+import { useEffect, useState } from "react";
+import { analyzeSTL, stampStlHeader, type StlReport } from "./cad/stl";
+import type { ProjectFile } from "./cad/types";
+import { getKernel } from "./cad/worker/client";
+import { AccountDialog } from "./components/AccountDialog";
+import { ExportDialog } from "./components/ExportDialog";
+import { Inspector } from "./components/Inspector";
+import { LibraryDialog } from "./components/LibraryDialog";
+import { ObjectTree } from "./components/ObjectTree";
+import { StatusBar } from "./components/StatusBar";
+import { ToolRail } from "./components/ToolRail";
+import { TopBar } from "./components/TopBar";
+import { Button } from "./components/ui/button";
+import { Modal } from "./components/ui/dialog";
+import { downloadBytes, fileSlug } from "./lib/format";
+import { cn } from "./lib/cn";
+import { useEditor } from "./store/editor";
+import { Viewport } from "./viewport/Viewport";
+
+export default function App() {
+  const [report, setReport] = useState<StlReport | null>(null);
+  const confirm = useEditor((state) => state.confirm);
+  const clearConfirm = useEditor((state) => state.clearConfirm);
+  const panelOpen = useEditor((state) => state.panelOpen);
+  const toast = useEditor((state) => state.toast);
+
+  useEffect(() => {
+    const kernel = getKernel();
+    const unsubscribe = kernel.onStatus((status) => {
+      const current = useEditor.getState().kernel;
+      useEditor.getState().setKernel({ phase: status.phase, message: status.message, busy: current.busy });
+    });
+    let token = 0;
+    const rebuild = (next: ProjectFile) => {
+      const current = ++token;
+      const kernelState = useEditor.getState().kernel;
+      useEditor.getState().setKernel({ ...kernelState, busy: true });
+      kernel
+        .rebuild(next)
+        .then((result) => {
+          if (current !== token) return;
+          useEditor.getState().setModel(result);
+          const phase = useEditor.getState().kernel;
+          useEditor.getState().setKernel({ ...phase, busy: false });
+        })
+        .catch((error: unknown) => {
+          if (current !== token) return;
+          const message = error instanceof Error ? error.message : "Falha ao regenerar o modelo.";
+          if (message === "stale") return;
+          useEditor.getState().setKernel({ phase: "error", busy: false, message });
+        });
+    };
+    rebuild(useEditor.getState().project);
+    const unsub = useEditor.subscribe((state, previous) => {
+      if (state.project !== previous.project) rebuild(state.project);
+    });
+    return () => {
+      unsubscribe();
+      unsub();
+    };
+  }, []);
+
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      const target = event.target;
+      if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) return;
+      const state = useEditor.getState();
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
+        event.preventDefault();
+        void state.save();
+      } else if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "z") {
+        event.preventDefault();
+        if (event.shiftKey) state.redo();
+        else state.undo();
+      } else if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "y") {
+        event.preventDefault();
+        state.redo();
+      } else if (event.key === "Escape") state.setTool("select");
+      else if (event.key === "Delete" || event.key === "Backspace") state.removeSelection();
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  async function exportStl() {
+    const current = useEditor.getState();
+    if ((current.model?.bodies.length ?? 0) === 0) {
+      current.flash("Não há sólido para exportar.", "error");
+      return;
+    }
+    try {
+      const buffer = await getKernel().exportSTL(current.project);
+      const bytes = stampStlHeader(new Uint8Array(buffer));
+      const analysis = analyzeSTL(bytes);
+      downloadBytes(bytes, `${fileSlug(current.project.name)}.stl`, "model/stl");
+      setReport(analysis);
+      current.flash(analysis.watertight ? "STL fechado exportado." : "STL exportado com arestas abertas.", analysis.watertight ? "ok" : "error");
+    } catch (error) {
+      current.flash(error instanceof Error ? error.message : "Falha ao exportar STL.", "error");
+    }
+  }
+
+  async function exportStep() {
+    const current = useEditor.getState();
+    if ((current.model?.bodies.length ?? 0) === 0) {
+      current.flash("Não há sólido para exportar.", "error");
+      return;
+    }
+    try {
+      const buffer = await getKernel().exportSTEP(current.project);
+      const bytes = new Uint8Array(buffer);
+      const head = new TextDecoder().decode(bytes.slice(0, 16));
+      if (!head.startsWith("ISO-10303-21")) throw new Error("O kernel não gerou um STEP válido.");
+      downloadBytes(bytes, `${fileSlug(current.project.name)}.step`, "model/step");
+      current.flash("STEP exportado. A edição paramétrica continua no arquivo do projeto.", "ok");
+    } catch (error) {
+      current.flash(error instanceof Error ? error.message : "Falha ao exportar STEP.", "error");
+    }
+  }
+
+  return (
+    <div className="flex h-dvh flex-col overflow-hidden bg-ink text-paper">
+      <TopBar onExportStl={() => void exportStl()} onExportStep={() => void exportStep()} />
+      <div className="relative flex min-h-0 flex-1">
+        <div className="hidden md:block">
+          <ToolRail />
+        </div>
+        <Viewport />
+        <aside className={cn("absolute inset-y-0 right-0 z-30 w-[min(100%,340px)] flex-col border-l border-line bg-panel/95 backdrop-blur-md md:static md:z-auto md:flex md:shrink-0", panelOpen ? "flex" : "max-md:hidden")}>
+          <Inspector />
+          <ObjectTree />
+        </aside>
+      </div>
+      <div className="md:hidden">
+        <ToolRail horizontal />
+      </div>
+      <StatusBar />
+      <LibraryDialog />
+      <AccountDialog />
+      <ExportDialog report={report} onClose={() => setReport(null)} />
+      <Modal open={confirm !== null} onOpenChange={(open) => { if (!open) clearConfirm(); }} title="Alterações não salvas" testId="confirm-dialog">
+        <p className="text-sm text-paper">{confirm?.title}</p>
+        <div className="mt-4 flex justify-end gap-2">
+          <Button variant="ghost" onClick={clearConfirm}>Cancelar</Button>
+          <Button
+            variant="gold"
+            data-testid="confirm-discard"
+            onClick={() => {
+              const run = confirm?.run;
+              clearConfirm();
+              run?.();
+            }}
+          >
+            Continuar
+          </Button>
+        </div>
+      </Modal>
+      {toast ? (
+        <div data-testid="toast" className={cn("fixed bottom-12 left-1/2 z-40 max-w-md -translate-x-1/2 rounded-md border px-3 py-2 text-sm shadow-xl", toast.tone === "error" ? "border-danger/50 bg-ink text-danger" : "border-gold/40 bg-ink text-paper")}>
+          {toast.message}
+        </div>
+      ) : null}
+    </div>
+  );
+}

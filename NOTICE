@@ -1,0 +1,9 @@
+BOBINOU STUDIO 3D usa o kernel Open CASCADE Technology por meio do pacote
+replicad-opencascadejs, distribuído sob a licença LGPL-2.1.
+
+O arquivo WebAssembly é carregado em separado pelo navegador. O código-fonte
+do kernel acompanha o pacote npm `replicad-opencascadejs`, cujo texto de
+licença está em node_modules/replicad-opencascadejs/LICENSE após a instalação.
+
+A biblioteca replicad, que expõe a API de modelagem sobre esse kernel, é MIT.
+Three.js, React e as demais dependências de interface mantêm suas próprias licenças.

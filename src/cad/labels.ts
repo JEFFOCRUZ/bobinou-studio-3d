@@ -1,0 +1,33 @@
+import type { Feature } from "./types";
+import { entityLabel } from "./sketch";
+
+function trim(value: number): string {
+  return new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 }).format(value);
+}
+
+export function featureLabel(feature: Feature): string {
+  switch (feature.type) {
+    case "sketch":
+      return feature.name;
+    case "extrude":
+      return `Extrusão ${trim(feature.distance)} mm`;
+    case "hole":
+      return `Furo Ø${trim(feature.diameter)}`;
+    case "box":
+      return `Cubo ${trim(feature.width)} × ${trim(feature.depth)} × ${trim(feature.height)}`;
+    case "cylinder":
+      return `Cilindro Ø${trim(feature.radius * 2)} × ${trim(feature.height)}`;
+    case "sphere":
+      return `Esfera Ø${trim(feature.radius * 2)}`;
+    case "boolean":
+      return feature.operation === "fuse" ? "União" : feature.operation === "cut" ? "Subtração" : "Interseção";
+    case "transform":
+      return "Mover / girar";
+    case "fillet":
+      return `Filete ${trim(feature.radius)} mm`;
+    case "chamfer":
+      return `Chanfro ${trim(feature.distance)} mm`;
+  }
+}
+
+export { entityLabel };

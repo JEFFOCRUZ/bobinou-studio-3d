@@ -1,0 +1,221 @@
+import { beforeAll, describe, expect, it } from "vitest";
+import { evaluateProject, projectToSTEP, projectToSTL } from "../src/cad/kernel/rebuild";
+import { analyzeSTL, stampStlHeader } from "../src/cad/stl";
+import type { ProjectFile, Vec3 } from "../src/cad/types";
+import { initKernel } from "./kernel";
+
+const now = "2026-01-01T00:00:00.000Z";
+
+function project(features: ProjectFile["features"], name = "Placa"): ProjectFile {
+  return {
+    version: 1,
+    id: "project-test",
+    name,
+    units: "mm",
+    features,
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+function plate(width = 60, hole = 6): ProjectFile {
+  return project([
+    {
+      type: "sketch",
+      id: "sketch",
+      name: "Esboço XY",
+      plane: "XY",
+      origin: [0, 0, 0],
+      entities: [{ kind: "rectangle", id: "rect", centerX: 0, centerY: 0, width, height: 40 }],
+    },
+    {
+      type: "extrude",
+      id: "extrude",
+      name: "Extrusão",
+      sketchId: "sketch",
+      distance: 5,
+      direction: 1,
+      operation: "new",
+    },
+    {
+      type: "hole",
+      id: "hole",
+      name: "Furo",
+      diameter: hole,
+      plane: "XY",
+      origin: [0, 0, 0],
+      position: [0, 0],
+      through: true,
+      depth: 5,
+      targetId: "extrude",
+    },
+  ]);
+}
+
+function size(bbox: { min: Vec3; max: Vec3 }): Vec3 {
+  return [bbox.max[0] - bbox.min[0], bbox.max[1] - bbox.min[1], bbox.max[2] - bbox.min[2]];
+}
+
+beforeAll(async () => {
+  await initKernel();
+});
+
+describe("cenário obrigatório de impressão", () => {
+  it("extruda 60 × 40 × 5 mm e abre um furo passante de 6 mm", () => {
+    const result = evaluateProject(plate());
+    const expected = 60 * 40 * 5 - Math.PI * 3 * 3 * 5;
+    expect(result.errors).toEqual([]);
+    expect(result.bodyCount).toBe(1);
+    expect(result.volume).toBeCloseTo(expected, 6);
+    expect(result.bbox).not.toBeNull();
+    expect(size(result.bbox!)).toEqual([60, 40, 5]);
+  });
+
+  it("preserva o modelo ao serializar e edita a largura", () => {
+    const saved = JSON.parse(JSON.stringify(plate())) as ProjectFile;
+    const reopened = evaluateProject(saved);
+    expect(reopened.volume).toBeCloseTo(60 * 40 * 5 - Math.PI * 9 * 5, 6);
+
+    const sketch = saved.features[0];
+    if (sketch.type !== "sketch" || sketch.entities[0].kind !== "rectangle") throw new Error("esboço inválido");
+    sketch.entities[0].width = 80;
+    const edited = evaluateProject(saved);
+    const editedVolume = 80 * 40 * 5 - Math.PI * 9 * 5;
+    expect(edited.errors).toEqual([]);
+    expect(edited.volume).toBeCloseTo(editedVolume, 6);
+    expect(size(edited.bbox!)).toEqual([80, 40, 5]);
+  });
+
+  it("exporta um STL binário fechado com as dimensões da peça", async () => {
+    const raw = await projectToSTL(plate());
+    const stl = analyzeSTL(stampStlHeader(raw));
+    const expected = 60 * 40 * 5 - Math.PI * 9 * 5;
+    expect(stl.format).toBe("binary");
+    expect(stl.triangles).toBeGreaterThan(10);
+    expect(stl.watertight).toBe(true);
+    expect(stl.openEdges).toBe(0);
+    expect(stl.size[0]).toBeCloseTo(60, 1);
+    expect(stl.size[1]).toBeCloseTo(40, 1);
+    expect(stl.size[2]).toBeCloseTo(5, 1);
+    expect(stl.meshVolume).toBeCloseTo(expected, 0);
+    expect(new TextDecoder().decode(stampStlHeader(raw).slice(0, 24))).toContain("BOBINOU");
+  });
+
+  it("prepara a exportação STEP", async () => {
+    const step = await projectToSTEP(plate());
+    const text = new TextDecoder().decode(step.slice(0, 32));
+    expect(text.startsWith("ISO-10303-21")).toBe(true);
+  });
+});
+
+describe("operações CAD", () => {
+  it("extruda um perfil fechado feito de linhas", () => {
+    const result = evaluateProject(
+      project([
+        {
+          type: "sketch",
+          id: "sketch",
+          name: "Linhas",
+          plane: "XY",
+          origin: [0, 0, 0],
+          entities: [
+            { kind: "line", id: "a", x1: 0, y1: 0, x2: 60, y2: 0 },
+            { kind: "line", id: "b", x1: 60, y1: 0, x2: 60, y2: 40 },
+            { kind: "line", id: "c", x1: 60, y1: 40, x2: 0, y2: 40 },
+            { kind: "line", id: "d", x1: 0, y1: 40, x2: 0, y2: 0 },
+          ],
+        },
+        { type: "extrude", id: "ex", name: "Extrusão", sketchId: "sketch", distance: 5, direction: 1, operation: "new" },
+      ]),
+    );
+    expect(result.errors).toEqual([]);
+    expect(result.volume).toBeCloseTo(12000, 4);
+    expect(size(result.bbox!)).toEqual([60, 40, 5]);
+  });
+
+  it("cria cubo, cilindro e esfera nas medidas pedidas", () => {
+    const box = evaluateProject(
+      project([{ type: "box", id: "b", name: "Cubo", width: 10, depth: 20, height: 30, position: [0, 0, 0], rotation: [0, 0, 0] }]),
+    );
+    expect(box.volume).toBeCloseTo(6000, 4);
+    expect(size(box.bbox!)).toEqual([10, 20, 30]);
+
+    const cylinder = evaluateProject(
+      project([{ type: "cylinder", id: "c", name: "Cilindro", radius: 5, height: 10, position: [0, 0, 0], rotation: [0, 0, 0] }]),
+    );
+    expect(cylinder.volume).toBeCloseTo(Math.PI * 25 * 10, 4);
+
+    const sphere = evaluateProject(project([{ type: "sphere", id: "s", name: "Esfera", radius: 10, position: [0, 0, 0] }]));
+    expect(sphere.volume).toBeCloseTo((4 / 3) * Math.PI * 1000, 3);
+  });
+
+  it("subtrai um sólido de outro e extruda no plano XZ", () => {
+    const cut = evaluateProject(
+      project([
+        { type: "box", id: "box", name: "Base", width: 20, depth: 20, height: 10, position: [0, 0, 0], rotation: [0, 0, 0] },
+        { type: "cylinder", id: "tool", name: "Punção", radius: 3, height: 12, position: [0, 0, -1], rotation: [0, 0, 0] },
+        { type: "boolean", id: "cut", name: "Subtração", operation: "cut", targetId: "box", toolId: "tool" },
+      ]),
+    );
+    expect(cut.errors).toEqual([]);
+    expect(cut.bodyCount).toBe(1);
+    expect(cut.volume).toBeLessThan(4000);
+    expect(cut.volume).toBeGreaterThan(3000);
+
+    const side = evaluateProject(
+      project([
+        {
+          type: "sketch",
+          id: "sketch",
+          name: "XZ",
+          plane: "XZ",
+          origin: [0, 0, 0],
+          entities: [{ kind: "rectangle", id: "rect", centerX: 0, centerY: 0, width: 60, height: 40 }],
+        },
+        { type: "extrude", id: "ex", name: "Extrusão", sketchId: "sketch", distance: 5, direction: 1, operation: "new" },
+      ]),
+    );
+    expect(side.errors).toEqual([]);
+    expect(side.bbox).toEqual({ min: [-30, 0, -20], max: [30, 5, 20] });
+  });
+
+  it("aplica filete e chanfro sem perder o sólido", () => {
+    const fillet = evaluateProject(
+      project([
+        { type: "box", id: "box", name: "Cubo", width: 20, depth: 20, height: 10, position: [0, 0, 0], rotation: [0, 0, 0] },
+        { type: "fillet", id: "fillet", name: "Filete", targetId: "box", radius: 1 },
+      ]),
+    );
+    expect(fillet.errors).toEqual([]);
+    expect(fillet.volume).toBeLessThan(4000);
+    expect(fillet.volume).toBeGreaterThan(3500);
+
+    const chamfer = evaluateProject(
+      project([
+        { type: "box", id: "box", name: "Cubo", width: 20, depth: 20, height: 10, position: [0, 0, 0], rotation: [0, 0, 0] },
+        { type: "chamfer", id: "chamfer", name: "Chanfro", targetId: "box", distance: 1 },
+      ]),
+    );
+    expect(chamfer.errors).toEqual([]);
+    expect(chamfer.volume).toBeLessThan(4000);
+  });
+
+  it("recusa extrusão sem perfil e mantém o restante do modelo", () => {
+    const result = evaluateProject(
+      project([
+        {
+          type: "sketch",
+          id: "open",
+          name: "Aberto",
+          plane: "XY",
+          origin: [0, 0, 0],
+          entities: [{ kind: "line", id: "only", x1: 0, y1: 0, x2: 10, y2: 0 }],
+        },
+        { type: "extrude", id: "bad", name: "Extrusão", sketchId: "open", distance: 5, direction: 1, operation: "new" },
+        { type: "box", id: "box", name: "Cubo", width: 8, depth: 8, height: 8, position: [0, 0, 0], rotation: [0, 0, 0] },
+      ]),
+    );
+    expect(result.errors.map((error) => error.featureId)).toEqual(["bad"]);
+    expect(result.volume).toBeCloseTo(512, 4);
+  });
+});

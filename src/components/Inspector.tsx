@@ -1,0 +1,171 @@
+import { featureLabel } from "../cad/labels";
+import { findFeature } from "../cad/project";
+import type { Feature, SketchEntity } from "../cad/types";
+import { useEditor } from "../store/editor";
+import { CreatePanel } from "./CreatePanel";
+import { NumberField } from "./Field";
+
+export function Inspector() {
+  const tool = useEditor((state) => state.tool);
+  const selection = useEditor((state) => state.selection);
+  const project = useEditor((state) => state.project);
+  const creating = tool !== "select" && tool !== "fuse" && tool !== "cut";
+
+  return (
+    <section className="min-h-0 flex-1 overflow-y-auto p-3">
+      <h2 className="mb-3 text-[10px] uppercase tracking-[0.18em] text-muted">{creating ? "Comando" : "Propriedades"}</h2>
+      {creating ? <CreatePanel key={tool} tool={tool} /> : <SelectionProperties />}
+      {!creating && selection ? <p className="mt-3 text-[11px] leading-relaxed text-muted">{hint(findFeature(project, selection.featureId))}</p> : null}
+    </section>
+  );
+}
+
+function hint(feature: Feature | undefined): string {
+  if (!feature) return "Clique no sólido para selecionar uma face ou aresta. A geometria continua sendo o modelo B-Rep.";
+  return featureLabel(feature);
+}
+
+function SelectionProperties() {
+  const selection = useEditor((state) => state.selection);
+  const project = useEditor((state) => state.project);
+  const updateEntity = useEditor((state) => state.updateEntity);
+  const updateFeature = useEditor((state) => state.updateFeature);
+  const errors = useEditor((state) => state.model?.errors ?? []);
+
+  if (!selection) {
+    return (
+      <p className="text-sm leading-relaxed text-muted">
+        Selecione um recurso na árvore para editar as medidas. O sólido é regenerado pelo kernel OpenCascade.
+      </p>
+    );
+  }
+
+  const feature = findFeature(project, selection.featureId);
+  const error = errors.find((item) => item.featureId === selection.featureId || item.featureId === feature?.id);
+
+  if (selection.kind === "entity") {
+    const sketch = feature?.type === "sketch" ? feature : undefined;
+    const entity = sketch?.entities.find((item) => item.id === selection.entityId);
+    if (!sketch || !entity) return <p className="text-sm text-muted">Entidade removida.</p>;
+    return (
+      <div className="flex flex-col gap-3">
+        {selection.kind === "entity" ? <EntityFields sketchId={sketch.id} entity={entity} onChange={(patch) => updateEntity(sketch.id, entity.id, patch)} /> : null}
+        {error ? <p className="text-xs text-danger">{error.message}</p> : null}
+      </div>
+    );
+  }
+
+  if (!feature || feature.type === "sketch") {
+    return <p className="text-sm text-muted">Esboço {feature?.type === "sketch" ? feature.plane : ""}. Selecione uma entidade para editar as cotas.</p>;
+  }
+
+  return (
+    <div className="flex flex-col gap-3">
+      {selection.kind === "face" ? <p className="text-xs text-gold">Face selecionada. As cotas abaixo editam o sólido.</p> : null}
+      {selection.kind === "edge" ? <p className="text-xs text-gold">Aresta selecionada. O filete desta versão atua no sólido inteiro.</p> : null}
+      <FeatureFields feature={feature} onChange={(patch) => updateFeature(feature.id, patch)} />
+      {error ? <p className="text-xs text-danger">{error.message}</p> : null}
+    </div>
+  );
+}
+
+function EntityFields({
+  sketchId,
+  entity,
+  onChange,
+}: {
+  sketchId: string;
+  entity: SketchEntity;
+  onChange: (patch: Record<string, number>) => void;
+}) {
+  if (entity.kind === "rectangle") {
+    return (
+      <div className="grid grid-cols-2 gap-2" data-sketch={sketchId}>
+        <NumberField label="Largura" value={entity.width} min={0.01} testId="prop-width" onCommit={(width) => onChange({ width })} />
+        <NumberField label="Altura" value={entity.height} min={0.01} testId="prop-height" onCommit={(height) => onChange({ height })} />
+        <NumberField label="Centro X" value={entity.centerX} testId="prop-cx" onCommit={(centerX) => onChange({ centerX })} />
+        <NumberField label="Centro Y" value={entity.centerY} testId="prop-cy" onCommit={(centerY) => onChange({ centerY })} />
+      </div>
+    );
+  }
+  if (entity.kind === "circle") {
+    return (
+      <div className="grid grid-cols-2 gap-2">
+        <NumberField label="Diâmetro" value={entity.radius * 2} min={0.01} testId="prop-diameter" onCommit={(diameter) => onChange({ radius: diameter / 2 })} />
+        <span />
+        <NumberField label="Centro X" value={entity.cx} onCommit={(cx) => onChange({ cx })} />
+        <NumberField label="Centro Y" value={entity.cy} onCommit={(cy) => onChange({ cy })} />
+      </div>
+    );
+  }
+  return (
+    <div className="grid grid-cols-2 gap-2">
+      <NumberField label="X1" value={entity.x1} onCommit={(x1) => onChange({ x1 })} />
+      <NumberField label="Y1" value={entity.y1} onCommit={(y1) => onChange({ y1 })} />
+      <NumberField label="X2" value={entity.x2} onCommit={(x2) => onChange({ x2 })} />
+      <NumberField label="Y2" value={entity.y2} onCommit={(y2) => onChange({ y2 })} />
+    </div>
+  );
+}
+
+function FeatureFields({ feature, onChange }: { feature: Feature; onChange: (patch: Record<string, unknown>) => void }) {
+  if (feature.type === "extrude") {
+    return (
+      <div className="flex flex-col gap-2">
+        <NumberField label="Distância" value={feature.distance} min={0.01} testId="prop-distance" onCommit={(distance) => onChange({ distance })} />
+        <div className="grid grid-cols-2 gap-1">
+          <button type="button" className={`h-8 rounded-md border text-xs ${feature.direction === 1 ? "border-gold text-gold" : "border-line text-muted"}`} onClick={() => onChange({ direction: 1 })}>
+            + Normal
+          </button>
+          <button type="button" className={`h-8 rounded-md border text-xs ${feature.direction === -1 ? "border-gold text-gold" : "border-line text-muted"}`} onClick={() => onChange({ direction: -1 })}>
+            − Normal
+          </button>
+        </div>
+      </div>
+    );
+  }
+  if (feature.type === "hole") {
+    return (
+      <div className="grid grid-cols-2 gap-2">
+        <NumberField label="Diâmetro" value={feature.diameter} min={0.01} testId="prop-diameter" onCommit={(diameter) => onChange({ diameter })} />
+        <NumberField label="Profundidade" value={feature.depth} min={0.01} onCommit={(depth) => onChange({ depth, through: false })} />
+        <NumberField label="Centro X" value={feature.position[0]} onCommit={(x) => onChange({ position: [x, feature.position[1]] })} />
+        <NumberField label="Centro Y" value={feature.position[1]} onCommit={(y) => onChange({ position: [feature.position[0], y] })} />
+      </div>
+    );
+  }
+  if (feature.type === "box") {
+    return (
+      <div className="grid grid-cols-3 gap-2">
+        <NumberField label="Largura" value={feature.width} min={0.01} onCommit={(width) => onChange({ width })} />
+        <NumberField label="Prof." value={feature.depth} min={0.01} onCommit={(depth) => onChange({ depth })} />
+        <NumberField label="Altura" value={feature.height} min={0.01} onCommit={(height) => onChange({ height })} />
+      </div>
+    );
+  }
+  if (feature.type === "cylinder") {
+    return (
+      <div className="grid grid-cols-2 gap-2">
+        <NumberField label="Diâmetro" value={feature.radius * 2} min={0.01} onCommit={(diameter) => onChange({ radius: diameter / 2 })} />
+        <NumberField label="Altura" value={feature.height} min={0.01} onCommit={(height) => onChange({ height })} />
+      </div>
+    );
+  }
+  if (feature.type === "sphere") {
+    return <NumberField label="Diâmetro" value={feature.radius * 2} min={0.01} onCommit={(diameter) => onChange({ radius: diameter / 2 })} />;
+  }
+  if (feature.type === "fillet") return <NumberField label="Raio" value={feature.radius} min={0.01} onCommit={(radius) => onChange({ radius })} />;
+  if (feature.type === "chamfer") return <NumberField label="Distância" value={feature.distance} min={0.01} onCommit={(distance) => onChange({ distance })} />;
+  if (feature.type === "transform") {
+    return (
+      <div className="grid grid-cols-3 gap-2">
+        <NumberField label="X" value={feature.translation[0]} onCommit={(x) => onChange({ translation: [x, feature.translation[1], feature.translation[2]] })} />
+        <NumberField label="Y" value={feature.translation[1]} onCommit={(y) => onChange({ translation: [feature.translation[0], y, feature.translation[2]] })} />
+        <NumberField label="Z" value={feature.translation[2]} onCommit={(z) => onChange({ translation: [feature.translation[0], feature.translation[1], z] })} />
+        <NumberField label="RZ" value={feature.rotation[2]} suffix="°" onCommit={(rz) => onChange({ rotation: [feature.rotation[0], feature.rotation[1], rz] })} />
+      </div>
+    );
+  }
+  if (feature.type === "boolean") return <p className="text-sm text-muted">Operação {feature.operation} entre dois sólidos. Exclua este recurso para restaurar os corpos.</p>;
+  return null;
+}

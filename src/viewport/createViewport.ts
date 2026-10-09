@@ -1,0 +1,543 @@
+import * as THREE from "three";
+import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { ViewHelper } from "three/examples/jsm/helpers/ViewHelper.js";
+import { planeNormal, snapMm, worldToPlane } from "../cad/planes";
+import type { BBox, BodyMesh, PlaneId, Selection, Tool, Vec3 } from "../cad/types";
+import type { PreviewSegment } from "../cad/preview";
+
+export type ViewName = "front" | "top" | "right" | "iso";
+
+export type ViewportHandlers = {
+  tool: () => Tool;
+  plane: () => PlaneId;
+  onSelect: (selection: Selection | null) => void;
+  onRectangle: (value: { centerX: number; centerY: number; width: number; height: number }) => void;
+  onCircle: (value: { cx: number; cy: number; radius: number }) => void;
+  onLine: (value: { x1: number; y1: number; x2: number; y2: number }) => void;
+  onLabel: (label: { text: string; x: number; y: number } | null) => void;
+};
+
+type Drag = { kind: "rectangle" | "circle" | "line"; start: [number, number]; pointer: number };
+type ClickRestore = { x: number; y: number; position: THREE.Vector3; target: THREE.Vector3; up: THREE.Vector3 };
+
+const ORIGIN: Vec3 = [0, 0, 0];
+
+export type ViewportApi = {
+  setBodies: (bodies: BodyMesh[], selection: Selection | null) => void;
+  setSketches: (segments: PreviewSegment[]) => void;
+  setPlane: (plane: PlaneId, showPlanes: boolean) => void;
+  setView: (view: ViewName) => void;
+  fit: (bbox: BBox | null) => void;
+  setOrtho: (enabled: boolean) => void;
+  dispose: () => void;
+};
+
+export function createViewport(host: HTMLElement, handlers: ViewportHandlers): ViewportApi {
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x101114);
+
+  const perspective = new THREE.PerspectiveCamera(32, 1, 0.1, 5000);
+  perspective.up.set(0, 0, 1);
+  perspective.position.set(140, -160, 110);
+
+  const ortho = new THREE.OrthographicCamera(-100, 100, 100, -100, 0.1, 5000);
+  ortho.up.set(0, 0, 1);
+  ortho.position.copy(perspective.position);
+
+  let active: THREE.PerspectiveCamera | THREE.OrthographicCamera = perspective;
+  let orthoEnabled = false;
+
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
+  host.appendChild(renderer.domElement);
+
+  const controls = new OrbitControls(active, renderer.domElement);
+  controls.target.set(0, 0, 0);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.08;
+  controls.screenSpacePanning = true;
+  controls.zoomToCursor = true;
+  controls.minDistance = 8;
+  controls.maxDistance = 2500;
+  controls.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.ROTATE, RIGHT: THREE.MOUSE.PAN };
+  controls.update();
+
+  scene.add(new THREE.HemisphereLight(0xf7f1e4, 0x1b1a17, 1.15));
+  const key = new THREE.DirectionalLight(0xffffff, 1.7);
+  key.position.set(90, -140, 180);
+  scene.add(key);
+  const fill = new THREE.DirectionalLight(0xd9c7a2, 0.55);
+  fill.position.set(-120, 90, 40);
+  scene.add(fill);
+
+  const gridMajor = makeGrid(10, 200, 0x3a3a42, 0.85);
+  const gridMinor = makeGrid(1, 200, 0x26262c, 0.55);
+  scene.add(gridMajor, gridMinor);
+  scene.add(makeAxes());
+
+  const bodyGroup = new THREE.Group();
+  const sketchGroup = new THREE.Group();
+  const draftGroup = new THREE.Group();
+  const planeGroup = new THREE.Group();
+  scene.add(bodyGroup, sketchGroup, draftGroup, planeGroup);
+  buildPlanes(planeGroup);
+
+  const helper = new ViewHelper(active, renderer.domElement);
+  helper.center.copy(controls.target);
+
+  const raycaster = new THREE.Raycaster();
+  let bodies: BodyMesh[] = [];
+  let meshes: THREE.Mesh[] = [];
+  let drag: Drag | null = null;
+  let restore: ClickRestore | null = null;
+  let frame = 0;
+  let disposed = false;
+  const clock = new THREE.Clock();
+
+  function resize() {
+    const width = host.clientWidth || 1;
+    const height = host.clientHeight || 1;
+    perspective.aspect = width / height;
+    perspective.updateProjectionMatrix();
+    syncOrthoFrustum();
+    renderer.setSize(width, height, false);
+  }
+
+  function syncOrthoFrustum() {
+    const width = host.clientWidth || 1;
+    const height = host.clientHeight || 1;
+    const distance = Math.max(perspective.position.distanceTo(controls.target), 10);
+    const span = 2 * Math.tan(THREE.MathUtils.degToRad(perspective.fov / 2)) * distance;
+    ortho.top = span / 2;
+    ortho.bottom = -span / 2;
+    ortho.left = (-span / 2) * (width / height);
+    ortho.right = (span / 2) * (width / height);
+    ortho.updateProjectionMatrix();
+  }
+
+  function drawingTool(tool: Tool): tool is Drag["kind"] {
+    return tool === "rectangle" || tool === "circle" || tool === "line";
+  }
+
+  function syncMouse(tool: Tool) {
+    controls.mouseButtons.LEFT = drawingTool(tool) ? null : THREE.MOUSE.ROTATE;
+  }
+
+  function planePoint(event: PointerEvent): [number, number] | null {
+    const rect = renderer.domElement.getBoundingClientRect();
+    const ndc = new THREE.Vector2(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1);
+    raycaster.setFromCamera(ndc, active);
+    const normal = new THREE.Vector3(...planeNormal(handlers.plane()));
+    const denom = raycaster.ray.direction.dot(normal);
+    if (Math.abs(denom) < 1e-6) return null;
+    const origin = new THREE.Vector3();
+    const t = origin.sub(raycaster.ray.origin).dot(normal) / denom;
+    if (t < 0) return null;
+    const world = raycaster.ray.origin.clone().add(raycaster.ray.direction.clone().multiplyScalar(t));
+    const uv = worldToPlane(handlers.plane(), ORIGIN, [world.x, world.y, world.z]);
+    return [snapMm(uv[0]), snapMm(uv[1])];
+  }
+
+  function screenOf(point: Vec3): { x: number; y: number } | null {
+    const projected = new THREE.Vector3(...point).project(active);
+    if (projected.z > 1) return null;
+    const rect = renderer.domElement.getBoundingClientRect();
+    return { x: (projected.x * 0.5 + 0.5) * rect.width, y: (-projected.y * 0.5 + 0.5) * rect.height };
+  }
+
+  function replaceLines(group: THREE.Group, segments: { points: Vec3[]; color: number }[]) {
+    clearGroup(group);
+    for (const segment of segments) {
+      const geometry = new THREE.BufferGeometry().setFromPoints(segment.points.map((point) => new THREE.Vector3(...point)));
+      const material = new THREE.LineBasicMaterial({ color: segment.color, transparent: true, opacity: 0.95 });
+      group.add(new THREE.Line(geometry, material));
+    }
+  }
+
+  function updateDraft(current: [number, number]) {
+    if (!drag) return;
+    const plane = handlers.plane();
+    const start = drag.start;
+    if (drag.kind === "line") {
+      replaceLines(draftGroup, [{ points: linePoints(plane, start, current), color: 0xf0d78c }]);
+      const mid = screenOf(planeToWorldSafe(plane, [(start[0] + current[0]) / 2, (start[1] + current[1]) / 2]));
+      const length = Math.hypot(current[0] - start[0], current[1] - start[1]);
+      handlers.onLabel(mid ? { text: `${length.toFixed(0)} mm`, x: mid.x, y: mid.y } : null);
+      return;
+    }
+    if (drag.kind === "circle") {
+      const radius = Math.hypot(current[0] - start[0], current[1] - start[1]);
+      replaceLines(draftGroup, [{ points: circlePoints(plane, start, radius), color: 0xf0d78c }]);
+      const mid = screenOf(planeToWorldSafe(plane, start));
+      handlers.onLabel(mid ? { text: `Ø ${ (radius * 2).toFixed(0) } mm`, x: mid.x, y: mid.y } : null);
+      return;
+    }
+    replaceLines(draftGroup, [{ points: rectPoints(plane, start, current), color: 0xf0d78c }]);
+    const center: [number, number] = [(start[0] + current[0]) / 2, (start[1] + current[1]) / 2];
+    const mid = screenOf(planeToWorldSafe(plane, center));
+    handlers.onLabel(mid ? { text: `${Math.abs(current[0] - start[0]).toFixed(0)} × ${Math.abs(current[1] - start[1]).toFixed(0)} mm`, x: mid.x, y: mid.y } : null);
+  }
+
+  function commitDrag(current: [number, number]) {
+    if (!drag) return;
+    const start = drag.start;
+    if (drag.kind === "line") {
+      if (Math.hypot(current[0] - start[0], current[1] - start[1]) >= 0.5) {
+        handlers.onLine({ x1: start[0], y1: start[1], x2: current[0], y2: current[1] });
+      }
+    } else if (drag.kind === "circle") {
+      const radius = Math.hypot(current[0] - start[0], current[1] - start[1]);
+      if (radius >= 0.5) handlers.onCircle({ cx: start[0], cy: start[1], radius });
+    } else {
+      const width = Math.abs(current[0] - start[0]);
+      const height = Math.abs(current[1] - start[1]);
+      if (width >= 0.5 && height >= 0.5) {
+        handlers.onRectangle({ centerX: (start[0] + current[0]) / 2, centerY: (start[1] + current[1]) / 2, width, height });
+      }
+    }
+    clearGroup(draftGroup);
+    handlers.onLabel(null);
+  }
+
+  function pick(event: PointerEvent) {
+    if (helper.handleClick(event)) return;
+    const rect = renderer.domElement.getBoundingClientRect();
+    const ndc = new THREE.Vector2(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1);
+    raycaster.setFromCamera(ndc, active);
+    const hit = raycaster.intersectObjects(meshes, false)[0];
+    const edge = nearestEdge(event);
+    if (edge && (!hit || edge.distance < 8)) {
+      handlers.onSelect({ kind: "edge", featureId: edge.featureId, edgeId: edge.edgeId });
+      return;
+    }
+    if (!hit || hit.faceIndex == null) {
+      handlers.onSelect(null);
+      return;
+    }
+    const mesh = hit.object as THREE.Mesh;
+    const featureId = String(mesh.userData.featureId ?? "");
+    const groups = (mesh.userData.faceGroups ?? []) as BodyMesh["faceGroups"];
+    const indexStart = hit.faceIndex * 3;
+    const group = groups.find((item) => indexStart >= item.start && indexStart < item.start + item.count);
+    if (group) handlers.onSelect({ kind: "face", featureId, faceId: group.faceId });
+    else handlers.onSelect({ kind: "feature", featureId });
+  }
+
+  function nearestEdge(event: PointerEvent): { featureId: string; edgeId: number; distance: number } | null {
+    const rect = renderer.domElement.getBoundingClientRect();
+    const click = new THREE.Vector2(event.clientX - rect.left, event.clientY - rect.top);
+    let best: { featureId: string; edgeId: number; distance: number } | null = null;
+    for (const body of bodies) {
+      const positions = body.edgePositions;
+      for (let index = 0; index < body.edgeIds.length; index += 1) {
+        const a = screenOf([positions[index * 6], positions[index * 6 + 1], positions[index * 6 + 2]]);
+        const b = screenOf([positions[index * 6 + 3], positions[index * 6 + 4], positions[index * 6 + 5]]);
+        if (!a || !b) continue;
+        const distance = pointSegmentDistance(click, a, b);
+        if (!best || distance < best.distance) best = { featureId: body.featureId, edgeId: body.edgeIds[index], distance };
+      }
+    }
+    return best && best.distance <= 10 ? best : null;
+  }
+
+  function onPointerDown(event: PointerEvent) {
+    if (event.button !== 0) return;
+    const tool = handlers.tool();
+    syncMouse(tool);
+    if (drawingTool(tool)) {
+      const uv = planePoint(event);
+      if (!uv) return;
+      drag = { kind: tool, start: uv, pointer: event.pointerId };
+      renderer.domElement.setPointerCapture(event.pointerId);
+      return;
+    }
+    restore = {
+      x: event.clientX,
+      y: event.clientY,
+      position: active.position.clone(),
+      target: controls.target.clone(),
+      up: active.up.clone(),
+    };
+  }
+
+  function onPointerMove(event: PointerEvent) {
+    if (!drag || event.pointerId !== drag.pointer) return;
+    const uv = planePoint(event);
+    if (uv) updateDraft(uv);
+  }
+
+  function onPointerUp(event: PointerEvent) {
+    if (drag && event.pointerId === drag.pointer) {
+      commitDrag(planePoint(event) ?? drag.start);
+      drag = null;
+      return;
+    }
+    if (!restore || event.button !== 0) return;
+    const moved = Math.hypot(event.clientX - restore.x, event.clientY - restore.y);
+    if (moved < 5 && handlers.tool() === "select") {
+      active.position.copy(restore.position);
+      active.up.copy(restore.up);
+      controls.target.copy(restore.target);
+      pick(event);
+    }
+    restore = null;
+  }
+
+  renderer.domElement.addEventListener("pointerdown", onPointerDown);
+  renderer.domElement.addEventListener("pointermove", onPointerMove);
+  renderer.domElement.addEventListener("pointerup", onPointerUp);
+  renderer.domElement.addEventListener("contextmenu", (event) => event.preventDefault());
+  const observer = new ResizeObserver(resize);
+  observer.observe(host);
+  resize();
+
+  function animate() {
+    if (disposed) return;
+    frame = requestAnimationFrame(animate);
+    const delta = clock.getDelta();
+    const tool = handlers.tool();
+    syncMouse(tool);
+    renderer.domElement.style.cursor = drawingTool(tool) ? "crosshair" : "default";
+    if (helper.animating) {
+      helper.update(delta);
+      controls.target.copy(helper.center);
+    }
+    controls.update();
+    const span = orthoEnabled ? ortho.top - ortho.bottom : active.position.distanceTo(controls.target);
+    gridMinor.visible = span < 260;
+    renderer.render(scene, active);
+    helper.render(renderer);
+  }
+  animate();
+
+  return {
+    setBodies(next, selection) {
+      bodies = next;
+      clearGroup(bodyGroup);
+      meshes = [];
+      for (const body of next) {
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute("position", new THREE.BufferAttribute(body.positions, 3));
+        geometry.setAttribute("normal", new THREE.BufferAttribute(body.normals, 3));
+        geometry.setIndex(new THREE.BufferAttribute(body.indices, 1));
+        const selected = Boolean(selection && (selection.featureId === body.featureId || body.featureIds.includes(selection.featureId)));
+        const material = new THREE.MeshStandardMaterial({
+          color: selected ? 0xe6d3a4 : 0xc8c2b4,
+          roughness: 0.42,
+          metalness: 0.12,
+          emissive: selected ? 0x3a2e12 : 0x000000,
+          polygonOffset: true,
+          polygonOffsetFactor: 1,
+          polygonOffsetUnits: 1,
+        });
+        const mesh = new THREE.Mesh(geometry, material);
+        mesh.userData = { featureId: body.featureId, faceGroups: body.faceGroups };
+        bodyGroup.add(mesh);
+        meshes.push(mesh);
+
+        if (body.edgePositions.length > 0) {
+          const edges = new THREE.BufferGeometry();
+          edges.setAttribute("position", new THREE.BufferAttribute(body.edgePositions, 3));
+          bodyGroup.add(new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: selected ? 0xf0d78c : 0x7a756c })));
+        }
+
+        if (selection?.kind === "face" && selection.featureId === body.featureId) {
+          const group = body.faceGroups.find((item) => item.faceId === selection.faceId);
+          if (group) {
+            const face = new THREE.BufferGeometry();
+            face.setAttribute("position", new THREE.BufferAttribute(body.positions, 3));
+            face.setAttribute("normal", new THREE.BufferAttribute(body.normals, 3));
+            face.setIndex(new THREE.BufferAttribute(body.indices.slice(group.start, group.start + group.count), 1));
+            bodyGroup.add(new THREE.Mesh(face, new THREE.MeshStandardMaterial({
+              color: 0xf0d78c,
+              emissive: 0x8a6d22,
+              roughness: 0.3,
+              metalness: 0.05,
+              polygonOffset: true,
+              polygonOffsetFactor: -2,
+              polygonOffsetUnits: -2,
+            })));
+          }
+        }
+
+        if (selection?.kind === "edge" && selection.featureId === body.featureId) {
+          const points: number[] = [];
+          for (let index = 0; index < body.edgeIds.length; index += 1) {
+            if (body.edgeIds[index] !== selection.edgeId) continue;
+            points.push(...body.edgePositions.slice(index * 6, index * 6 + 6));
+          }
+          if (points.length > 0) {
+            const geometry = new THREE.BufferGeometry();
+            geometry.setAttribute("position", new THREE.Float32BufferAttribute(points, 3));
+            bodyGroup.add(new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({ color: 0xfff1b8 })));
+          }
+        }
+      }
+    },
+    setSketches(segments) {
+      replaceLines(sketchGroup, segments.map((segment) => ({ points: segment.points, color: segment.selected ? 0xfff4cc : 0xd4af37 })));
+    },
+    setPlane(plane, showPlanes) {
+      planeGroup.visible = showPlanes;
+      planeGroup.children.forEach((child, index) => {
+        const material = (child as THREE.Mesh).material as THREE.MeshBasicMaterial;
+        const names: PlaneId[] = ["XY", "XZ", "YZ"];
+        const activePlane = names[index] === plane;
+        material.opacity = activePlane ? 0.16 : 0.05;
+        material.color.set(activePlane ? 0xd4af37 : 0x8d897f);
+      });
+    },
+    setView(view) {
+      const target = controls.target.clone();
+      const distance = Math.max(active.position.distanceTo(target), 120);
+      active.up.set(0, 0, 1);
+      const direction = new THREE.Vector3(1, -1, 0.8);
+      if (view === "front") direction.set(0, -1, 0);
+      if (view === "right") direction.set(1, 0, 0);
+      if (view === "top") {
+        active.up.set(0, 1, 0);
+        direction.set(0, 0, 1);
+      }
+      if (view === "iso") direction.set(1, -1.1, 0.85);
+      direction.normalize();
+      active.position.copy(target).add(direction.multiplyScalar(distance));
+      active.lookAt(target);
+      if (active === perspective) ortho.position.copy(perspective.position);
+      else perspective.position.copy(ortho.position);
+      controls.update();
+    },
+    fit(bbox) {
+      const target = bbox
+        ? new THREE.Vector3((bbox.min[0] + bbox.max[0]) / 2, (bbox.min[1] + bbox.max[1]) / 2, (bbox.min[2] + bbox.max[2]) / 2)
+        : new THREE.Vector3();
+      const size = bbox ? Math.max(bbox.max[0] - bbox.min[0], bbox.max[1] - bbox.min[1], bbox.max[2] - bbox.min[2], 30) : 80;
+      const distance = (size * 0.85) / Math.tan(THREE.MathUtils.degToRad(perspective.fov / 2));
+      const direction = active.position.clone().sub(controls.target);
+      if (direction.lengthSq() < 1) direction.set(1, -1, 0.75);
+      direction.normalize().multiplyScalar(Math.max(distance * 1.45, 40));
+      active.position.copy(target).add(direction);
+      controls.target.copy(target);
+      helper.center.copy(target);
+      active.lookAt(target);
+      perspective.near = 0.05;
+      perspective.far = Math.max(4000, distance * 30);
+      perspective.updateProjectionMatrix();
+      syncOrthoFrustum();
+      controls.update();
+    },
+    setOrtho(enabled) {
+      orthoEnabled = enabled;
+      if (enabled) {
+        ortho.position.copy(perspective.position);
+        ortho.up.copy(perspective.up);
+        ortho.lookAt(controls.target);
+        active = ortho;
+      } else {
+        perspective.position.copy(ortho.position);
+        perspective.up.copy(ortho.up);
+        active = perspective;
+      }
+      (controls as unknown as { object: THREE.Camera }).object = active;
+      (helper as unknown as { camera: THREE.Camera }).camera = active;
+      syncOrthoFrustum();
+      controls.update();
+    },
+    dispose() {
+      disposed = true;
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+      renderer.domElement.removeEventListener("pointerdown", onPointerDown);
+      renderer.domElement.removeEventListener("pointermove", onPointerMove);
+      renderer.domElement.removeEventListener("pointerup", onPointerUp);
+      controls.dispose();
+      helper.dispose();
+      clearGroup(bodyGroup);
+      clearGroup(sketchGroup);
+      clearGroup(draftGroup);
+      clearGroup(planeGroup);
+      renderer.dispose();
+      renderer.domElement.remove();
+    },
+  };
+}
+
+function makeGrid(step: number, extent: number, color: number, opacity: number): THREE.LineSegments {
+  const positions: number[] = [];
+  const count = Math.round(extent / step);
+  for (let i = -count; i <= count; i += 1) {
+    const value = i * step;
+    if (value === 0) continue;
+    positions.push(-extent, value, 0, extent, value, 0, value, -extent, 0, value, extent, 0);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  return new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({ color, transparent: true, opacity }));
+}
+
+function makeAxes(): THREE.LineSegments {
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute([0, 0, 0, 45, 0, 0, 0, 0, 0, 0, 45, 0, 0, 0, 0, 0, 0, 45], 3));
+  geometry.setAttribute("color", new THREE.Float32BufferAttribute([0.85, 0.35, 0.32, 0.85, 0.35, 0.32, 0.4, 0.7, 0.38, 0.4, 0.7, 0.38, 0.35, 0.55, 0.9, 0.35, 0.55, 0.9], 3));
+  return new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({ vertexColors: true }));
+}
+
+function buildPlanes(group: THREE.Group) {
+  const geometry = new THREE.PlaneGeometry(90, 90);
+  const xy = new THREE.Mesh(geometry, planeMaterial());
+  const xz = new THREE.Mesh(geometry, planeMaterial());
+  xz.rotation.x = -Math.PI / 2;
+  const yz = new THREE.Mesh(geometry, planeMaterial());
+  yz.rotation.y = Math.PI / 2;
+  group.add(xy, xz, yz);
+}
+
+function planeMaterial(): THREE.MeshBasicMaterial {
+  return new THREE.MeshBasicMaterial({ color: 0xd4af37, transparent: true, opacity: 0.08, side: THREE.DoubleSide, depthWrite: false });
+}
+
+function clearGroup(group: THREE.Group) {
+  for (const child of [...group.children]) {
+    group.remove(child);
+    if (child instanceof THREE.Mesh || child instanceof THREE.Line || child instanceof THREE.LineSegments) {
+      child.geometry.dispose();
+      const material = child.material;
+      if (Array.isArray(material)) material.forEach((item) => item.dispose());
+      else material.dispose();
+    }
+  }
+}
+
+function pointSegmentDistance(point: THREE.Vector2, a: { x: number; y: number }, b: { x: number; y: number }): number {
+  const abx = b.x - a.x;
+  const aby = b.y - a.y;
+  const length = abx * abx + aby * aby;
+  const t = length === 0 ? 0 : Math.max(0, Math.min(1, ((point.x - a.x) * abx + (point.y - a.y) * aby) / length));
+  return Math.hypot(point.x - (a.x + abx * t), point.y - (a.y + aby * t));
+}
+
+function planeToWorldSafe(plane: PlaneId, uv: [number, number]): Vec3 {
+  if (plane === "XY") return [uv[0], uv[1], 0.15];
+  if (plane === "XZ") return [uv[0], 0.15, uv[1]];
+  return [0.15, uv[0], uv[1]];
+}
+
+function rectPoints(plane: PlaneId, a: [number, number], b: [number, number]): Vec3[] {
+  const corners: [number, number][] = [a, [b[0], a[1]], b, [a[0], b[1]], a];
+  return corners.map((uv) => planeToWorldSafe(plane, uv));
+}
+
+function linePoints(plane: PlaneId, a: [number, number], b: [number, number]): Vec3[] {
+  return [planeToWorldSafe(plane, a), planeToWorldSafe(plane, b)];
+}
+
+function circlePoints(plane: PlaneId, center: [number, number], radius: number): Vec3[] {
+  const points: Vec3[] = [];
+  for (let i = 0; i <= 64; i += 1) {
+    const angle = (i / 64) * Math.PI * 2;
+    points.push(planeToWorldSafe(plane, [center[0] + Math.cos(angle) * radius, center[1] + Math.sin(angle) * radius]));
+  }
+  return points;
+}

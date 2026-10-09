@@ -1,0 +1,279 @@
+import { create } from "zustand";
+import { uid } from "../cad/id";
+import { createProject } from "../cad/project";
+import type { Feature, PlaneId, ProjectFile, RebuildResult, Selection, SketchEntity, SketchFeature, Tool, Vec3 } from "../cad/types";
+import { deleteStoredProject, restoreLastProject, setLastProjectId, upsertProject } from "../persistence/local";
+import { pushProject } from "../persistence/supabase";
+
+export type KernelPhase = { phase: "loading" | "ready" | "error"; busy: boolean; message?: string };
+export type Toast = { message: string; tone: "info" | "ok" | "error" } | null;
+
+type SketchDraft =
+  | { kind: "rectangle"; centerX: number; centerY: number; width: number; height: number }
+  | { kind: "circle"; cx: number; cy: number; radius: number }
+  | { kind: "line"; x1: number; y1: number; x2: number; y2: number };
+
+type EditorState = {
+  project: ProjectFile;
+  past: ProjectFile[];
+  future: ProjectFile[];
+  dirty: boolean;
+  selection: Selection | null;
+  tool: Tool;
+  plane: PlaneId;
+  model: RebuildResult | null;
+  kernel: KernelPhase;
+  toast: Toast;
+  libraryOpen: boolean;
+  accountOpen: boolean;
+  panelOpen: boolean;
+  confirm: { title: string; run: () => void } | null;
+  setTool: (tool: Tool) => void;
+  setPlane: (plane: PlaneId) => void;
+  setSelection: (selection: Selection | null) => void;
+  setPanelOpen: (open: boolean) => void;
+  setLibraryOpen: (open: boolean) => void;
+  setAccountOpen: (open: boolean) => void;
+  setModel: (model: RebuildResult) => void;
+  setKernel: (kernel: KernelPhase) => void;
+  flash: (message: string, tone?: "info" | "ok" | "error") => void;
+  commit: (recipe: (project: ProjectFile) => ProjectFile) => void;
+  undo: () => void;
+  redo: () => void;
+  rename: (name: string) => void;
+  addSketchEntity: (plane: PlaneId, draft: SketchDraft) => void;
+  updateEntity: (sketchId: string, entityId: string, patch: Record<string, number>) => void;
+  updateFeature: (id: string, patch: Record<string, unknown>) => void;
+  addFeature: (feature: Feature) => void;
+  removeSelection: () => void;
+  booleanOp: (operation: "fuse" | "cut") => void;
+  newProject: () => void;
+  closeProject: () => void;
+  openProject: (project: ProjectFile) => void;
+  save: () => Promise<void>;
+  deleteProject: (id: string) => void;
+  ask: (title: string, run: () => void) => void;
+  clearConfirm: () => void;
+};
+
+let toastTimer = 0;
+
+function reusableSketch(project: ProjectFile, plane: PlaneId): SketchFeature | undefined {
+  for (let index = project.features.length - 1; index >= 0; index -= 1) {
+    const feature = project.features[index];
+    if (feature.type !== "sketch" || feature.plane !== plane) continue;
+    const consumed = project.features.slice(index + 1).some((item) => item.type === "extrude" && item.sketchId === feature.id);
+    if (!consumed && feature.origin.every((value) => value === 0)) return feature;
+  }
+  return undefined;
+}
+
+function withoutFeature(project: ProjectFile, id: string): Feature[] {
+  const removed = new Set<string>([id]);
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const feature of project.features) {
+      if (removed.has(feature.id)) continue;
+      const depends =
+        (feature.type === "extrude" && removed.has(feature.sketchId)) ||
+        ("targetId" in feature && typeof feature.targetId === "string" && removed.has(feature.targetId)) ||
+        (feature.type === "boolean" && (removed.has(feature.targetId) || removed.has(feature.toolId)));
+      if (depends) {
+        removed.add(feature.id);
+        grew = true;
+      }
+    }
+  }
+  return project.features.filter((feature) => !removed.has(feature.id));
+}
+
+const restored = typeof localStorage === "undefined" ? null : restoreLastProject();
+
+export const useEditor = create<EditorState>((set, get) => ({
+  project: restored ?? createProject(),
+  past: [],
+  future: [],
+  dirty: false,
+  selection: null,
+  tool: "select",
+  plane: "XY",
+  model: null,
+  kernel: { phase: "loading", busy: false },
+  toast: null,
+  libraryOpen: false,
+  accountOpen: false,
+  panelOpen: false,
+  confirm: null,
+  setTool: (tool) => set({ tool, panelOpen: tool === "select" ? get().panelOpen : true }),
+  setPlane: (plane) => set({ plane }),
+  setSelection: (selection) => set({ selection, panelOpen: selection ? true : get().panelOpen }),
+  setPanelOpen: (panelOpen) => set({ panelOpen }),
+  setLibraryOpen: (libraryOpen) => set({ libraryOpen }),
+  setAccountOpen: (accountOpen) => set({ accountOpen }),
+  setModel: (model) => set({ model }),
+  setKernel: (kernel) => set({ kernel }),
+  flash: (message, tone = "info") => {
+    window.clearTimeout(toastTimer);
+    set({ toast: { message, tone } });
+    toastTimer = window.setTimeout(() => set({ toast: null }), 4600);
+  },
+  commit: (recipe) =>
+    set((state) => ({
+      past: [...state.past, state.project].slice(-80),
+      future: [],
+      dirty: true,
+      project: recipe(state.project),
+    })),
+  undo: () =>
+    set((state) => {
+      const previous = state.past.at(-1);
+      if (!previous) return state;
+      return { past: state.past.slice(0, -1), future: [state.project, ...state.future], project: previous, dirty: true, selection: null };
+    }),
+  redo: () =>
+    set((state) => {
+      const next = state.future[0];
+      if (!next) return state;
+      return { future: state.future.slice(1), past: [...state.past, state.project].slice(-80), project: next, dirty: true, selection: null };
+    }),
+  rename: (name) => set((state) => ({ dirty: true, project: { ...state.project, name, updatedAt: new Date().toISOString() } })),
+  addSketchEntity: (plane, draft) => {
+    const entityId = uid();
+    const existing = reusableSketch(get().project, plane);
+    const sketchId = existing?.id ?? uid();
+    const entity = { ...draft, id: entityId } as SketchEntity;
+    get().commit((project) => {
+      if (existing) {
+        return {
+          ...project,
+          updatedAt: new Date().toISOString(),
+          features: project.features.map((feature) =>
+            feature.id === sketchId && feature.type === "sketch" ? { ...feature, entities: [...feature.entities, entity] } : feature,
+          ),
+        };
+      }
+      const sketch: SketchFeature = {
+        type: "sketch",
+        id: sketchId,
+        name: `Esboço ${plane}`,
+        plane,
+        origin: [0, 0, 0],
+        entities: [entity],
+      };
+      return { ...project, updatedAt: new Date().toISOString(), features: [...project.features, sketch] };
+    });
+    set({ selection: { kind: "entity", featureId: sketchId, entityId } });
+  },
+  updateEntity: (sketchId, entityId, patch) => {
+    get().commit((project) => ({
+      ...project,
+      updatedAt: new Date().toISOString(),
+      features: project.features.map((feature) => {
+        if (feature.type !== "sketch" || feature.id !== sketchId) return feature;
+        return {
+          ...feature,
+          entities: feature.entities.map((entity) => (entity.id === entityId ? ({ ...entity, ...patch } as SketchEntity) : entity)),
+        };
+      }),
+    }));
+  },
+  updateFeature: (id, patch) => {
+    get().commit((project) => ({
+      ...project,
+      updatedAt: new Date().toISOString(),
+      features: project.features.map((feature) => (feature.id === id ? ({ ...feature, ...patch } as Feature) : feature)),
+    }));
+  },
+  addFeature: (feature) => {
+    get().commit((project) => ({ ...project, updatedAt: new Date().toISOString(), features: [...project.features, feature] }));
+    set({ selection: { kind: "feature", featureId: feature.id }, tool: "select" });
+  },
+  removeSelection: () => {
+    const selection = get().selection;
+    if (!selection) return;
+    if (selection.kind === "face" || selection.kind === "edge") {
+      get().flash("Selecione o recurso na árvore para excluí-lo.");
+      return;
+    }
+    if (selection.kind === "entity") {
+      get().commit((project) => ({
+        ...project,
+        updatedAt: new Date().toISOString(),
+        features: project.features.map((feature) =>
+          feature.type === "sketch" && feature.id === selection.featureId
+            ? { ...feature, entities: feature.entities.filter((entity) => entity.id !== selection.entityId) }
+            : feature,
+        ),
+      }));
+    } else {
+      get().commit((project) => ({ ...project, updatedAt: new Date().toISOString(), features: withoutFeature(project, selection.featureId) }));
+    }
+    set({ selection: null });
+  },
+  booleanOp: (operation) => {
+    const bodies = get().model?.bodies ?? [];
+    if (bodies.length < 2) {
+      get().flash("Crie dois sólidos antes de unir ou subtrair.", "error");
+      return;
+    }
+    const owners = bodies.map((body) => body.featureId);
+    const selected = get().selection?.featureId;
+    const targetId = selected && owners.includes(selected) ? selected : owners[owners.length - 2];
+    const toolId = [...owners].reverse().find((id) => id !== targetId);
+    if (!toolId) return;
+    get().addFeature({
+      type: "boolean",
+      id: uid(),
+      name: operation === "fuse" ? "União" : "Subtração",
+      operation,
+      targetId,
+      toolId,
+    });
+  },
+  newProject: () => {
+    setLastProjectId(null);
+    set({ project: createProject(), past: [], future: [], dirty: false, selection: null, model: null, tool: "select" });
+  },
+  closeProject: () => {
+    setLastProjectId(null);
+    set({ project: createProject(), past: [], future: [], dirty: false, selection: null, model: null, tool: "select" });
+    get().flash("Projeto fechado. A cópia salva continua na biblioteca.");
+  },
+  openProject: (project) => {
+    setLastProjectId(project.id);
+    set({ project, past: [], future: [], dirty: false, selection: null, model: null, libraryOpen: false, tool: "select" });
+  },
+  save: async () => {
+    const project = { ...get().project, updatedAt: new Date().toISOString() };
+    set({ project });
+    upsertProject(project);
+    setLastProjectId(project.id);
+    set({ dirty: false });
+    const cloud = await pushProject(project);
+    if (cloud.status === "saved") get().flash("Projeto salvo neste navegador e na nuvem.", "ok");
+    else if (cloud.status === "error") get().flash(`Salvo neste navegador. Nuvem: ${cloud.message}`, "error");
+    else get().flash("Projeto salvo neste navegador.", "ok");
+  },
+  deleteProject: (id) => {
+    deleteStoredProject(id);
+    if (get().project.id === id) get().newProject();
+  },
+  ask: (title, run) => set({ confirm: { title, run } }),
+  clearConfirm: () => set({ confirm: null }),
+}));
+
+export function guardUnsaved(run: () => void): void {
+  const { dirty, ask } = useEditor.getState();
+  if (!dirty) {
+    run();
+    return;
+  }
+  ask("Há alterações não salvas. Deseja descartá-las e continuar?", run);
+}
+
+export function lastBodyId(): string | undefined {
+  return useEditor.getState().model?.bodies.at(-1)?.featureId;
+}
+
+export const ORIGIN: Vec3 = [0, 0, 0];

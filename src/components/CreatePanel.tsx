@@ -1,0 +1,420 @@
+import { useState } from "react";
+import { uid } from "../cad/id";
+import type { ExtrudeOp, PlaneId, Tool } from "../cad/types";
+import { parseMm } from "../lib/format";
+import { lastBodyId, ORIGIN, useEditor } from "../store/editor";
+import { Button } from "./ui/button";
+import { Field } from "./Field";
+import { PlaneSwitch } from "./PlaneSwitch";
+
+export function CreatePanel({ tool }: { tool: Tool }) {
+  if (tool === "rectangle" || tool === "circle" || tool === "line") return <SketchForm tool={tool} />;
+  if (tool === "extrude") return <ExtrudeForm />;
+  if (tool === "hole") return <HoleForm />;
+  if (tool === "box") return <BoxForm />;
+  if (tool === "cylinder") return <CylinderForm />;
+  if (tool === "sphere") return <SphereForm />;
+  if (tool === "move") return <MoveForm />;
+  if (tool === "fillet") return <EdgeForm kind="fillet" />;
+  if (tool === "chamfer") return <EdgeForm kind="chamfer" />;
+  return null;
+}
+
+function SketchForm({ tool }: { tool: "rectangle" | "circle" | "line" }) {
+  const plane = useEditor((state) => state.plane);
+  const setPlane = useEditor((state) => state.setPlane);
+  const addSketchEntity = useEditor((state) => state.addSketchEntity);
+  const [width, setWidth] = useState(tool === "rectangle" ? "60" : "20");
+  const [height, setHeight] = useState(tool === "rectangle" ? "40" : "10");
+  const [x, setX] = useState("0");
+  const [y, setY] = useState("0");
+  const [x2, setX2] = useState("30");
+  const [y2, setY2] = useState("0");
+  const [error, setError] = useState("");
+
+  function create() {
+    if (tool === "rectangle") {
+      const size = pair(width, height);
+      const center = pair(x, y);
+      if (!size || size[0] <= 0 || size[1] <= 0 || !center) {
+        setError("Informe largura e altura maiores que zero.");
+        return;
+      }
+      addSketchEntity(plane, { kind: "rectangle", width: size[0], height: size[1], centerX: center[0], centerY: center[1] });
+    } else if (tool === "circle") {
+      const diameter = parseMm(width);
+      const center = pair(x, y);
+      if (diameter == null || diameter <= 0 || !center) {
+        setError("Informe um diâmetro maior que zero.");
+        return;
+      }
+      addSketchEntity(plane, { kind: "circle", radius: diameter / 2, cx: center[0], cy: center[1] });
+    } else {
+      const start = pair(x, y);
+      const end = pair(x2, y2);
+      if (!start || !end) {
+        setError("Informe as duas extremidades.");
+        return;
+      }
+      addSketchEntity(plane, { kind: "line", x1: start[0], y1: start[1], x2: end[0], y2: end[1] });
+    }
+    setError("");
+  }
+
+  return (
+    <form
+      className="flex flex-col gap-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        create();
+      }}
+    >
+      <p className="text-xs leading-relaxed text-muted">
+        {tool === "rectangle" ? "Retângulo no plano ativo. Também é possível arrastar na grade." : null}
+        {tool === "circle" ? "Círculo pelo diâmetro. O centro usa as coordenadas do plano." : null}
+        {tool === "line" ? "Linha entre dois pontos. Feche o perfil para extrudar." : null}
+      </p>
+      <PlaneSwitch value={plane} onChange={setPlane} />
+      {tool === "rectangle" ? (
+        <div className="grid grid-cols-2 gap-2">
+          <Field label="Largura" value={width} onChange={setWidth} testId="input-width" />
+          <Field label="Altura" value={height} onChange={setHeight} testId="input-height" />
+          <Field label="Centro X" value={x} onChange={setX} testId="input-cx" />
+          <Field label="Centro Y" value={y} onChange={setY} testId="input-cy" />
+        </div>
+      ) : null}
+      {tool === "circle" ? (
+        <div className="grid grid-cols-2 gap-2">
+          <Field label="Diâmetro" value={width} onChange={setWidth} testId="input-diameter" />
+          <span />
+          <Field label="Centro X" value={x} onChange={setX} testId="input-cx" />
+          <Field label="Centro Y" value={y} onChange={setY} testId="input-cy" />
+        </div>
+      ) : null}
+      {tool === "line" ? (
+        <div className="grid grid-cols-2 gap-2">
+          <Field label="X1" value={x} onChange={setX} />
+          <Field label="Y1" value={y} onChange={setY} />
+          <Field label="X2" value={x2} onChange={setX2} />
+          <Field label="Y2" value={y2} onChange={setY2} />
+        </div>
+      ) : null}
+      {error ? <p className="text-xs text-danger">{error}</p> : null}
+      <Button type="submit" variant="gold" data-testid="create-feature">
+        Criar perfil
+      </Button>
+    </form>
+  );
+}
+
+function ExtrudeForm() {
+  const project = useEditor((state) => state.project);
+  const addFeature = useEditor((state) => state.addFeature);
+  const flash = useEditor((state) => state.flash);
+  const sketches = project.features.filter((feature) => feature.type === "sketch");
+  const [sketchId, setSketchId] = useState(sketches.at(-1)?.id ?? "");
+  const [distance, setDistance] = useState("5");
+  const [direction, setDirection] = useState<1 | -1>(1);
+  const [operation, setOperation] = useState<ExtrudeOp>("new");
+  const [error, setError] = useState("");
+
+  function create() {
+    const value = parseMm(distance);
+    if (!sketchId) {
+      setError("Desenhe um perfil fechado antes de extrudar.");
+      return;
+    }
+    if (value == null || value <= 0) {
+      setError("A distância deve ser maior que zero.");
+      return;
+    }
+    const targetId = operation === "new" ? undefined : lastBodyId();
+    if (operation !== "new" && !targetId) {
+      flash("Não há sólido para adicionar ou subtrair. A extrusão criará um novo corpo.", "info");
+    }
+    addFeature({
+      type: "extrude",
+      id: uid(),
+      name: "Extrusão",
+      sketchId,
+      distance: value,
+      direction,
+      operation: operation !== "new" && !targetId ? "new" : operation,
+      targetId,
+    });
+  }
+
+  return (
+    <form
+      className="flex flex-col gap-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        create();
+      }}
+    >
+      <label className="flex flex-col gap-1 text-[10px] uppercase tracking-[0.16em] text-muted">
+        Esboço
+        <select
+          data-testid="input-sketch"
+          value={sketchId}
+          onChange={(event) => setSketchId(event.target.value)}
+          className="h-9 rounded-md border border-line bg-ink px-2 font-sans text-sm normal-case tracking-normal text-paper outline-none focus:border-gold"
+        >
+          {sketches.length === 0 ? <option value="">Nenhum esboço</option> : null}
+          {sketches.map((sketch) => (
+            <option key={sketch.id} value={sketch.id}>
+              {sketch.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <Field label="Distância" value={distance} onChange={setDistance} testId="input-distance" />
+      <div className="grid grid-cols-2 gap-1">
+        <Toggle active={direction === 1} onClick={() => setDirection(1)} label="+ Normal" />
+        <Toggle active={direction === -1} onClick={() => setDirection(-1)} label="− Normal" />
+      </div>
+      <div className="grid grid-cols-3 gap-1">
+        <Toggle active={operation === "new"} onClick={() => setOperation("new")} label="Novo" />
+        <Toggle active={operation === "add"} onClick={() => setOperation("add")} label="Unir" />
+        <Toggle active={operation === "cut"} onClick={() => setOperation("cut")} label="Cortar" />
+      </div>
+      {error ? <p className="text-xs text-danger">{error}</p> : null}
+      <Button type="submit" variant="gold" data-testid="create-feature">
+        Extrudar
+      </Button>
+    </form>
+  );
+}
+
+function HoleForm() {
+  const plane = useEditor((state) => state.plane);
+  const setPlane = useEditor((state) => state.setPlane);
+  const addFeature = useEditor((state) => state.addFeature);
+  const [diameter, setDiameter] = useState("6");
+  const [x, setX] = useState("0");
+  const [y, setY] = useState("0");
+  const [depth, setDepth] = useState("5");
+  const [through, setThrough] = useState(true);
+  const [error, setError] = useState("");
+
+  function create() {
+    const targetId = lastBodyId();
+    const size = parseMm(diameter);
+    const position = pair(x, y);
+    const holeDepth = parseMm(depth);
+    if (!targetId) {
+      setError("Crie um sólido antes de furar.");
+      return;
+    }
+    if (size == null || size <= 0 || !position || (!through && (holeDepth == null || holeDepth <= 0))) {
+      setError("Informe um diâmetro válido.");
+      return;
+    }
+    addFeature({
+      type: "hole",
+      id: uid(),
+      name: "Furo",
+      diameter: size,
+      plane,
+      origin: ORIGIN,
+      position,
+      through,
+      depth: holeDepth ?? size,
+      targetId,
+    });
+  }
+
+  return (
+    <form
+      className="flex flex-col gap-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        create();
+      }}
+    >
+      <p className="text-xs text-muted">Furo cilíndrico. Passante atravessa todo o sólido alvo.</p>
+      <PlaneSwitch value={plane} onChange={(next: PlaneId) => setPlane(next)} />
+      <Field label="Diâmetro" value={diameter} onChange={setDiameter} testId="input-diameter" />
+      <div className="grid grid-cols-2 gap-2">
+        <Field label="Centro X" value={x} onChange={setX} testId="input-hole-x" />
+        <Field label="Centro Y" value={y} onChange={setY} testId="input-hole-y" />
+      </div>
+      <label className="flex items-center gap-2 text-sm text-paper">
+        <input data-testid="hole-through" type="checkbox" checked={through} onChange={(event) => setThrough(event.target.checked)} />
+        Passante
+      </label>
+      {through ? null : <Field label="Profundidade" value={depth} onChange={setDepth} />}
+      {error ? <p className="text-xs text-danger">{error}</p> : null}
+      <Button type="submit" variant="gold" data-testid="create-feature">
+        Criar furo
+      </Button>
+    </form>
+  );
+}
+
+function BoxForm() {
+  const addFeature = useEditor((state) => state.addFeature);
+  const [width, setWidth] = useState("20");
+  const [depth, setDepth] = useState("20");
+  const [height, setHeight] = useState("20");
+
+  return (
+    <form
+      className="flex flex-col gap-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const size = [parseMm(width), parseMm(depth), parseMm(height)];
+        if (size.some((value) => value == null || value <= 0)) return;
+        addFeature({
+          type: "box",
+          id: uid(),
+          name: "Cubo",
+          width: size[0]!,
+          depth: size[1]!,
+          height: size[2]!,
+          position: ORIGIN,
+          rotation: ORIGIN,
+        });
+      }}
+    >
+      <div className="grid grid-cols-3 gap-2">
+        <Field label="Largura" value={width} onChange={setWidth} />
+        <Field label="Prof." value={depth} onChange={setDepth} />
+        <Field label="Altura" value={height} onChange={setHeight} />
+      </div>
+      <Button type="submit" variant="gold" data-testid="create-feature">
+        Criar cubo
+      </Button>
+    </form>
+  );
+}
+
+function CylinderForm() {
+  const addFeature = useEditor((state) => state.addFeature);
+  const [diameter, setDiameter] = useState("16");
+  const [height, setHeight] = useState("20");
+  return (
+    <form
+      className="grid grid-cols-2 gap-2"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const size = parseMm(diameter);
+        const length = parseMm(height);
+        if (size == null || length == null || size <= 0 || length <= 0) return;
+        addFeature({ type: "cylinder", id: uid(), name: "Cilindro", radius: size / 2, height: length, position: ORIGIN, rotation: ORIGIN });
+      }}
+    >
+      <Field label="Diâmetro" value={diameter} onChange={setDiameter} />
+      <Field label="Altura" value={height} onChange={setHeight} />
+      <Button className="col-span-2" type="submit" variant="gold" data-testid="create-feature">
+        Criar cilindro
+      </Button>
+    </form>
+  );
+}
+
+function SphereForm() {
+  const addFeature = useEditor((state) => state.addFeature);
+  const [diameter, setDiameter] = useState("20");
+  return (
+    <form
+      className="flex flex-col gap-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const size = parseMm(diameter);
+        if (size == null || size <= 0) return;
+        addFeature({ type: "sphere", id: uid(), name: "Esfera", radius: size / 2, position: ORIGIN });
+      }}
+    >
+      <Field label="Diâmetro" value={diameter} onChange={setDiameter} />
+      <Button type="submit" variant="gold" data-testid="create-feature">
+        Criar esfera
+      </Button>
+    </form>
+  );
+}
+
+function MoveForm() {
+  const addFeature = useEditor((state) => state.addFeature);
+  const selection = useEditor((state) => state.selection);
+  const [x, setX] = useState("10");
+  const [y, setY] = useState("0");
+  const [z, setZ] = useState("0");
+  const [rz, setRz] = useState("0");
+  const targetId = selection?.featureId ?? lastBodyId();
+
+  return (
+    <form
+      className="flex flex-col gap-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!targetId) return;
+        addFeature({
+          type: "transform",
+          id: uid(),
+          name: "Mover",
+          targetId,
+          translation: [parseMm(x) ?? 0, parseMm(y) ?? 0, parseMm(z) ?? 0],
+          rotation: [0, 0, parseMm(rz) ?? 0],
+        });
+      }}
+    >
+      <p className="text-xs text-muted">Translação em milímetros e giro em torno de Z, no centro do sólido.</p>
+      <div className="grid grid-cols-3 gap-2">
+        <Field label="X" value={x} onChange={setX} />
+        <Field label="Y" value={y} onChange={setY} />
+        <Field label="Z" value={z} onChange={setZ} />
+      </div>
+      <Field label="Rotação Z" value={rz} onChange={setRz} suffix="°" />
+      <Button type="submit" variant="gold" disabled={!targetId} data-testid="create-feature">
+        Aplicar
+      </Button>
+    </form>
+  );
+}
+
+function EdgeForm({ kind }: { kind: "fillet" | "chamfer" }) {
+  const addFeature = useEditor((state) => state.addFeature);
+  const [amount, setAmount] = useState("1");
+  const targetId = lastBodyId();
+  return (
+    <form
+      className="flex flex-col gap-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const value = parseMm(amount);
+        if (!targetId || value == null || value <= 0) return;
+        addFeature(
+          kind === "fillet"
+            ? { type: "fillet", id: uid(), name: "Filete", targetId, radius: value }
+            : { type: "chamfer", id: uid(), name: "Chanfro", targetId, distance: value },
+        );
+      }}
+    >
+      <p className="text-xs text-muted">Aplica em todas as arestas do último sólido. Raios grandes podem falhar.</p>
+      <Field label={kind === "fillet" ? "Raio" : "Distância"} value={amount} onChange={setAmount} />
+      <Button type="submit" variant="gold" disabled={!targetId} data-testid="create-feature">
+        {kind === "fillet" ? "Aplicar filete" : "Aplicar chanfro"}
+      </Button>
+    </form>
+  );
+}
+
+function Toggle({ active, onClick, label }: { active: boolean; onClick: () => void; label: string }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`h-8 rounded-md border text-xs ${active ? "border-gold bg-gold/15 text-gold-bright" : "border-line text-muted"}`}
+    >
+      {label}
+    </button>
+  );
+}
+
+function pair(a: string, b: string): [number, number] | null {
+  const x = parseMm(a);
+  const y = parseMm(b);
+  if (x == null || y == null) return null;
+  return [x, y];
+}

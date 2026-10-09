@@ -1,0 +1,207 @@
+export const PROJECT_VERSION = 1 as const;
+
+export type Vec3 = [number, number, number];
+export type PlaneId = "XY" | "XZ" | "YZ";
+export type BooleanOp = "fuse" | "cut" | "common";
+export type ExtrudeOp = "new" | "add" | "cut";
+
+export type LineEntity = {
+  kind: "line";
+  id: string;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+};
+
+export type RectangleEntity = {
+  kind: "rectangle";
+  id: string;
+  centerX: number;
+  centerY: number;
+  width: number;
+  height: number;
+};
+
+export type CircleEntity = {
+  kind: "circle";
+  id: string;
+  cx: number;
+  cy: number;
+  radius: number;
+};
+
+export type SketchEntity = LineEntity | RectangleEntity | CircleEntity;
+
+export type SketchFeature = {
+  type: "sketch";
+  id: string;
+  name: string;
+  plane: PlaneId;
+  origin: Vec3;
+  entities: SketchEntity[];
+};
+
+export type ExtrudeFeature = {
+  type: "extrude";
+  id: string;
+  name: string;
+  sketchId: string;
+  distance: number;
+  direction: 1 | -1;
+  operation: ExtrudeOp;
+  targetId?: string;
+};
+
+export type HoleFeature = {
+  type: "hole";
+  id: string;
+  name: string;
+  diameter: number;
+  plane: PlaneId;
+  origin: Vec3;
+  position: [number, number];
+  through: boolean;
+  depth: number;
+  targetId?: string;
+};
+
+export type BoxFeature = {
+  type: "box";
+  id: string;
+  name: string;
+  width: number;
+  depth: number;
+  height: number;
+  position: Vec3;
+  rotation: Vec3;
+};
+
+export type CylinderFeature = {
+  type: "cylinder";
+  id: string;
+  name: string;
+  radius: number;
+  height: number;
+  position: Vec3;
+  rotation: Vec3;
+};
+
+export type SphereFeature = {
+  type: "sphere";
+  id: string;
+  name: string;
+  radius: number;
+  position: Vec3;
+};
+
+export type BooleanFeature = {
+  type: "boolean";
+  id: string;
+  name: string;
+  operation: BooleanOp;
+  targetId: string;
+  toolId: string;
+};
+
+export type TransformFeature = {
+  type: "transform";
+  id: string;
+  name: string;
+  targetId: string;
+  translation: Vec3;
+  rotation: Vec3;
+};
+
+export type FilletFeature = {
+  type: "fillet";
+  id: string;
+  name: string;
+  targetId: string;
+  radius: number;
+};
+
+export type ChamferFeature = {
+  type: "chamfer";
+  id: string;
+  name: string;
+  targetId: string;
+  distance: number;
+};
+
+export type Feature =
+  | SketchFeature
+  | ExtrudeFeature
+  | HoleFeature
+  | BoxFeature
+  | CylinderFeature
+  | SphereFeature
+  | BooleanFeature
+  | TransformFeature
+  | FilletFeature
+  | ChamferFeature;
+
+export type ProjectFile = {
+  version: typeof PROJECT_VERSION;
+  id: string;
+  name: string;
+  units: "mm";
+  features: Feature[];
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type FaceGroup = { start: number; count: number; faceId: number };
+
+export type BodyMesh = {
+  featureId: string;
+  name: string;
+  featureIds: string[];
+  positions: Float32Array;
+  normals: Float32Array;
+  indices: Uint32Array;
+  faceGroups: FaceGroup[];
+  edgePositions: Float32Array;
+  edgeIds: Int32Array;
+};
+
+export type BBox = { min: Vec3; max: Vec3 };
+
+export type FeatureError = { featureId: string; message: string };
+
+export type RebuildResult = {
+  bodies: BodyMesh[];
+  bbox: BBox | null;
+  volume: number;
+  errors: FeatureError[];
+};
+
+export type Selection =
+  | { kind: "feature"; featureId: string }
+  | { kind: "entity"; featureId: string; entityId: string }
+  | { kind: "face"; featureId: string; faceId: number }
+  | { kind: "edge"; featureId: string; edgeId: number };
+
+export type Tool =
+  | "select"
+  | "line"
+  | "rectangle"
+  | "circle"
+  | "extrude"
+  | "hole"
+  | "box"
+  | "cylinder"
+  | "sphere"
+  | "fuse"
+  | "cut"
+  | "move"
+  | "fillet"
+  | "chamfer";
+
+export type EvalResult = {
+  bbox: BBox | null;
+  volume: number;
+  errors: FeatureError[];
+  bodyCount: number;
+  bodyIds: string[];
+};
