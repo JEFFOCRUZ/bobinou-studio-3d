@@ -599,6 +599,18 @@ describe("operações CAD", () => {
     expect(result.bbox?.max[2]).toBeCloseTo(8, 1);
   });
 
+  it("gera o modelo Pacifico editável a partir do 3MF embutido", async () => {
+    const { templateFeatures } = await import("../src/cad/templates");
+    const features = templateFeatures("pacifico", { scale: 0.5, rotZ: 90 });
+    expect(features).toHaveLength(1);
+    expect(features[0].type).toBe("mesh-import");
+    const result = evaluateProject(project(features));
+    expect(result.errors).toEqual([]);
+    expect(result.bodyCount).toBe(1);
+    expect(result.bbox).not.toBeNull();
+    expect(result.bbox!.max[2] - result.bbox!.min[2]).toBeCloseTo(34 * 0.5, 0);
+  });
+
   it("importa OBJ como malha e exporta STL", async () => {
     const { parseObj } = await import("../src/cad/objImport");
     const mesh = parseObj(`

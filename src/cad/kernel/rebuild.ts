@@ -474,7 +474,7 @@ function applySlice(bodies: Body[], feature: SliceFeature): void {
 }
 
 function meshImportBody(feature: MeshImportFeature): BodyMesh {
-  const positions = transformMesh(feature.positions, feature.translation, feature.rotation);
+  const positions = transformMesh(feature.positions, feature.translation, feature.rotation, feature.scale ?? 1);
   const normals = meshNormals(positions, feature.indices);
   return {
     featureId: feature.id,
@@ -490,7 +490,7 @@ function meshImportBody(feature: MeshImportFeature): BodyMesh {
 }
 
 function meshImportBBox(feature: MeshImportFeature): { min: Vec3; max: Vec3 } {
-  const positions = transformMesh(feature.positions, feature.translation, feature.rotation);
+  const positions = transformMesh(feature.positions, feature.translation, feature.rotation, feature.scale ?? 1);
   const min: Vec3 = [Infinity, Infinity, Infinity];
   const max: Vec3 = [-Infinity, -Infinity, -Infinity];
   for (let i = 0; i < positions.length; i += 3) {

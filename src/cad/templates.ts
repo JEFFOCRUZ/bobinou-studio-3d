@@ -1,8 +1,9 @@
 import { uid } from "./id";
+import { PACIFICO_MESH } from "./meshes/pacifico";
 import { loadCadFont, textProfiles, type CadFont } from "./textOutline";
 import type { Feature } from "./types";
 
-export type TemplateId = "keychain" | "frame" | "plate" | "cup" | "nameplate" | "sign";
+export type TemplateId = "keychain" | "frame" | "plate" | "cup" | "nameplate" | "sign" | "pacifico";
 
 export type TemplateParams = {
   width?: number;
@@ -14,6 +15,8 @@ export type TemplateParams = {
   text?: string;
   textSize?: number;
   textDepth?: number;
+  scale?: number;
+  rotZ?: number;
 };
 
 export type TemplateField =
@@ -111,6 +114,23 @@ export const TEMPLATE_CATALOG: TemplateInfo[] = [
       { key: "textDepth", label: "Altura do relevo", kind: "number", min: 0.6, max: 6, step: 0.2 },
     ],
   },
+  {
+    id: "pacifico",
+    name: "Pacifico",
+    blurb: "Modelo 3MF pronto para editar: escala, giro, mover, cortar altura e exportar STL.",
+    category: "decoracao",
+    defaults: {
+      width: PACIFICO_MESH.size[0],
+      height: PACIFICO_MESH.size[1],
+      thickness: PACIFICO_MESH.size[2],
+      scale: 1,
+      rotZ: 0,
+    },
+    fields: [
+      { key: "scale", label: "Escala", kind: "number", min: 0.2, max: 5, step: 0.05, suffix: "×" },
+      { key: "rotZ", label: "Rotação Z", kind: "number", min: -180, max: 180, step: 5, suffix: "°" },
+    ],
+  },
 ];
 
 export function templateInfo(kind: TemplateId): TemplateInfo {
@@ -127,6 +147,7 @@ export function templateFeatures(kind: TemplateId, params: TemplateParams = {}):
   if (kind === "frame") return frame(params);
   if (kind === "plate") return plate(params);
   if (kind === "cup") return cup(params);
+  if (kind === "pacifico") return pacifico(params);
   throw new Error(`O modelo “${kind}” precisa de buildTemplate (fonte de texto).`);
 }
 
@@ -150,7 +171,31 @@ function summaryFor(kind: TemplateId, p: TemplateParams): string {
   if (kind === "frame") return `Quadro ${p.width} × ${p.height} mm, borda ${p.border} mm, ${p.thickness} mm de espessura.`;
   if (kind === "cup") return `Vaso ${p.width} × ${p.height} × ${p.thickness} mm com casca e topo aberto.`;
   if (kind === "nameplate") return `Plaqueta “${p.text}” com relevo de ${p.textDepth} mm.`;
+  if (kind === "pacifico") {
+    const scale = p.scale ?? 1;
+    const w = ((p.width ?? PACIFICO_MESH.size[0]) * scale).toFixed(1);
+    const d = ((p.height ?? PACIFICO_MESH.size[1]) * scale).toFixed(1);
+    const h = ((p.thickness ?? PACIFICO_MESH.size[2]) * scale).toFixed(1);
+    return `Pacifico ${w} × ${d} × ${h} mm (escala ${scale}×). Arraste, gire ou corte a altura.`;
+  }
   return `Letreiro “${p.text}” — base ${p.width} × ${p.height} mm, relevo ${p.textDepth} mm.`;
+}
+
+function pacifico(params: TemplateParams): Feature[] {
+  const scale = params.scale ?? 1;
+  const rotZ = params.rotZ ?? 0;
+  return [
+    {
+      type: "mesh-import",
+      id: uid(),
+      name: "Pacifico",
+      positions: [...PACIFICO_MESH.positions],
+      indices: [...PACIFICO_MESH.indices],
+      translation: [0, 0, 0],
+      rotation: [0, 0, rotZ],
+      scale,
+    },
+  ];
 }
 
 function keychain(params: TemplateParams): Feature[] {

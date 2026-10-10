@@ -111,34 +111,36 @@ export function transformMesh(
   positions: number[],
   translation: [number, number, number],
   rotationDegrees: [number, number, number],
+  scale = 1,
 ): number[] {
   const [rx, ry, rz] = rotationDegrees.map((deg) => (deg * Math.PI) / 180) as [number, number, number];
+  const s = Number.isFinite(scale) && scale > 0 ? scale : 1;
   const out = new Array<number>(positions.length);
   for (let i = 0; i < positions.length; i += 3) {
-    let x = positions[i];
-    let y = positions[i + 1];
-    let z = positions[i + 2];
+    let x = positions[i] * s;
+    let y = positions[i + 1] * s;
+    let z = positions[i + 2] * s;
     if (rz) {
       const c = Math.cos(rz);
-      const s = Math.sin(rz);
-      const nx = x * c - y * s;
-      const ny = x * s + y * c;
+      const sn = Math.sin(rz);
+      const nx = x * c - y * sn;
+      const ny = x * sn + y * c;
       x = nx;
       y = ny;
     }
     if (ry) {
       const c = Math.cos(ry);
-      const s = Math.sin(ry);
-      const nx = x * c + z * s;
-      const nz = -x * s + z * c;
+      const sn = Math.sin(ry);
+      const nx = x * c + z * sn;
+      const nz = -x * sn + z * c;
       x = nx;
       z = nz;
     }
     if (rx) {
       const c = Math.cos(rx);
-      const s = Math.sin(rx);
-      const ny = y * c - z * s;
-      const nz = y * s + z * c;
+      const sn = Math.sin(rx);
+      const ny = y * c - z * sn;
+      const nz = y * sn + z * c;
       y = ny;
       z = nz;
     }

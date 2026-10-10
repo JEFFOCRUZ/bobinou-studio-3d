@@ -244,7 +244,7 @@ export type SliceFeature = {
   keep: "below" | "above";
 };
 
-/** Imported triangle mesh (OBJ). Not a B-Rep solid — move/rotate/export STL only. */
+/** Imported triangle mesh (OBJ/3MF). Not a B-Rep solid — move/rotate/scale/export STL only. */
 export type MeshImportFeature = {
   type: "mesh-import";
   id: string;
@@ -253,6 +253,8 @@ export type MeshImportFeature = {
   indices: number[];
   translation: Vec3;
   rotation: Vec3;
+  /** Uniform scale. Defaults to 1. */
+  scale?: number;
 };
 
 export type Feature = (

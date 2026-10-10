@@ -257,6 +257,38 @@ function FeatureFields({ feature, onChange }: { feature: Feature; onChange: (pat
       </div>
     );
   }
+  if (feature.type === "mesh-import") {
+    return (
+      <div className="flex flex-col gap-2">
+        <p className="text-xs text-muted">Malha importada (OBJ/3MF). Ajuste escala e giro, ou arraste na mesa (Shift = Z).</p>
+        <div className="grid grid-cols-2 gap-2">
+          <NumberField label="Escala" value={feature.scale ?? 1} min={0.05} suffix="×" testId="prop-mesh-scale" onCommit={(scale) => onChange({ scale })} />
+          <NumberField
+            label="Rotação Z"
+            value={feature.rotation[2]}
+            suffix="°"
+            testId="prop-mesh-rotz"
+            onCommit={(rz) => onChange({ rotation: [feature.rotation[0], feature.rotation[1], rz] })}
+          />
+          <NumberField
+            label="X"
+            value={feature.translation[0]}
+            onCommit={(x) => onChange({ translation: [x, feature.translation[1], feature.translation[2]] })}
+          />
+          <NumberField
+            label="Y"
+            value={feature.translation[1]}
+            onCommit={(y) => onChange({ translation: [feature.translation[0], y, feature.translation[2]] })}
+          />
+          <NumberField
+            label="Z"
+            value={feature.translation[2]}
+            onCommit={(z) => onChange({ translation: [feature.translation[0], feature.translation[1], z] })}
+          />
+        </div>
+      </div>
+    );
+  }
   if (feature.type === "boolean") return <p className="text-sm text-muted">Operação {feature.operation} entre dois sólidos. Exclua este recurso para restaurar os corpos.</p>;
   return null;
 }

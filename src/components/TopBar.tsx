@@ -41,7 +41,7 @@ export function TopBar({
   const panelOpen = useEditor((state) => state.panelOpen);
   const busy = useEditor((state) => state.kernel.busy);
   const openProject = useEditor((state) => state.openProject);
-  const importObjText = useEditor((state) => state.importObjText);
+  const importMeshFile = useEditor((state) => state.importMeshFile);
   const flash = useEditor((state) => state.flash);
   const fileRef = useRef<HTMLInputElement>(null);
   const objRef = useRef<HTMLInputElement>(null);
@@ -108,9 +108,9 @@ export function TopBar({
             <HardDriveDownload className="size-4" />
             <span className="hidden xl:inline">Abrir</span>
           </Button>
-          <Button size="sm" variant="ghost" data-testid="import-obj" title="Importar .OBJ" onClick={() => objRef.current?.click()}>
+          <Button size="sm" variant="ghost" data-testid="import-obj" title="Importar .OBJ ou .3MF" onClick={() => objRef.current?.click()}>
             <Upload className="size-4" />
-            <span className="hidden xl:inline">OBJ</span>
+            <span className="hidden xl:inline">Importar</span>
           </Button>
           <input
             ref={fileRef}
@@ -139,13 +139,13 @@ export function TopBar({
             ref={objRef}
             data-testid="obj-file"
             type="file"
-            accept=".obj,model/obj,text/plain"
+            accept=".obj,.3mf,model/obj,model/3mf,application/vnd.ms-package.3dmanufacturing-3dmodel+xml"
             className="hidden"
             onChange={(event) => {
               const file = event.target.files?.[0];
               event.target.value = "";
               if (!file) return;
-              void file.text().then((text) => importObjText(text, file.name));
+              void file.arrayBuffer().then((buffer) => importMeshFile(buffer, file.name));
             }}
           />
           <Button size="sm" variant="ghost" data-testid="close-project" title="Fechar projeto" onClick={() => guardUnsaved(closeProject)}>

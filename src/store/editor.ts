@@ -5,6 +5,7 @@ import { createProject } from "../cad/project";
 import { latestPullSketch } from "../cad/sketch";
 import { buildTemplate, type TemplateId, type TemplateParams } from "../cad/templates";
 import { parseObj } from "../cad/objImport";
+import { parse3mf } from "../cad/threeMfImport";
 import type { Feature, PlaneId, ProjectFile, RebuildResult, Selection, SketchEntity, SketchFeature, Tool, Vec3 } from "../cad/types";
 import { downloadProjectFile } from "../persistence/file";
 import { deleteStoredProject, restoreLastProject, setLastProjectId, upsertProject } from "../persistence/local";
@@ -47,6 +48,7 @@ type EditorState = {
   rotateBody: (featureId: string, degrees: number) => void;
   sliceBody: (featureId: string, height: number, keep: "below" | "above") => void;
   importObjText: (source: string, fileName?: string) => void;
+  importMeshFile: (buffer: ArrayBuffer, fileName: string) => void;
   setPlane: (plane: PlaneId) => void;
   setSelection: (selection: Selection | null) => void;
   setPanelOpen: (open: boolean) => void;
@@ -361,10 +363,32 @@ export const useEditor = create<EditorState>((set, get) => ({
         indices: mesh.indices,
         translation: [0, 0, 0],
         rotation: [0, 0, 0],
+        scale: 1,
       });
       get().flash(`OBJ “${mesh.name}” importado. Arraste para mover; Shift+arrastar sobe/desce.`, "ok");
     } catch (error) {
       get().flash(error instanceof Error ? error.message : "Falha ao importar OBJ.", "error");
+    }
+  },
+  importMeshFile: (buffer, fileName) => {
+    try {
+      const lower = fileName.toLowerCase();
+      const mesh = lower.endsWith(".3mf")
+        ? parse3mf(buffer, fileName)
+        : parseObj(new TextDecoder().decode(buffer), fileName);
+      get().addFeature({
+        type: "mesh-import",
+        id: uid(),
+        name: mesh.name,
+        positions: mesh.positions,
+        indices: mesh.indices,
+        translation: [0, 0, 0],
+        rotation: [0, 0, 0],
+        scale: 1,
+      });
+      get().flash(`“${mesh.name}” importado. Edite escala/giro no painel ou arraste na mesa.`, "ok");
+    } catch (error) {
+      get().flash(error instanceof Error ? error.message : "Falha ao importar a malha.", "error");
     }
   },
   placeText: (position) => {
