@@ -19,6 +19,9 @@ export function CreatePanel({ tool }: { tool: Tool }) {
   if (tool === "fillet") return <EdgeForm kind="fillet" />;
   if (tool === "chamfer") return <EdgeForm kind="chamfer" />;
   if (tool === "shell") return <ShellForm />;
+  if (tool === "revolve") return <RevolveForm />;
+  if (tool === "mirror") return <MirrorForm />;
+  if (tool === "pattern") return <PatternForm />;
   if (tool === "text") return <TextForm />;
   return null;
 }
@@ -397,6 +400,82 @@ function EdgeForm({ kind }: { kind: "fillet" | "chamfer" }) {
       <Button type="submit" variant="gold" disabled={!targetId} data-testid="create-feature">
         {kind === "fillet" ? "Arredondar bordas" : "Chanfrar bordas"}
       </Button>
+    </form>
+  );
+}
+
+function RevolveForm() {
+  const project = useEditor((state) => state.project);
+  const addFeature = useEditor((state) => state.addFeature);
+  const sketches = project.features.filter((feature) => feature.type === "sketch");
+  const sketchId = sketches.at(-1)?.id ?? "";
+  const [axis, setAxis] = useState<"X" | "Y" | "Z">("Z");
+  const [angle, setAngle] = useState("360");
+  const [error, setError] = useState("");
+  return (
+    <form className="flex flex-col gap-3" onSubmit={(event) => {
+      event.preventDefault();
+      const degrees = parseMm(angle);
+      if (!sketchId || degrees == null || degrees <= 0 || degrees > 360) {
+        setError("Escolha um esboço e um ângulo de 1 a 360°. O perfil não pode cruzar o eixo.");
+        return;
+      }
+      setError("");
+      addFeature({ type: "revolve", id: uid(), name: "Revolução", sketchId, axis, angle: degrees });
+    }}>
+      <p className="text-xs text-muted">Gira o perfil em torno do eixo. O esboço precisa estar num plano que contenha o eixo e não pode cruzá-lo. Exemplo: retângulo no plano XZ, eixo Z.</p>
+      <Field label="Ângulo" value={angle} onChange={setAngle} suffix="°" />
+      <div className="grid grid-cols-3 gap-1">
+        {(["X", "Y", "Z"] as const).map((item) => <Toggle key={item} active={axis === item} onClick={() => setAxis(item)} label={item} />)}
+      </div>
+      {error ? <p className="text-xs text-danger">{error}</p> : null}
+      <Button type="submit" variant="gold" disabled={!sketchId} data-testid="create-feature">Revolver</Button>
+    </form>
+  );
+}
+
+function MirrorForm() {
+  const addFeature = useEditor((state) => state.addFeature);
+  const [plane, setPlane] = useState<PlaneId>("YZ");
+  const targetId = lastBodyId();
+  return (
+    <form className="flex flex-col gap-3" onSubmit={(event) => {
+      event.preventDefault();
+      if (!targetId) return;
+      addFeature({ type: "mirror", id: uid(), name: "Espelho", targetId, plane, keepOriginal: true });
+    }}>
+      <p className="text-xs text-muted">Espelha o sólido e mantém o original. O plano YZ inverte X.</p>
+      <div className="grid grid-cols-3 gap-1">
+        {(["XY", "XZ", "YZ"] as const).map((item) => <Toggle key={item} active={plane === item} onClick={() => setPlane(item)} label={item} />)}
+      </div>
+      <Button type="submit" variant="gold" disabled={!targetId} data-testid="create-feature">Espelhar</Button>
+    </form>
+  );
+}
+
+function PatternForm() {
+  const addFeature = useEditor((state) => state.addFeature);
+  const [axis, setAxis] = useState<"X" | "Y" | "Z">("X");
+  const [count, setCount] = useState("3");
+  const [spacing, setSpacing] = useState("30");
+  const targetId = lastBodyId();
+  return (
+    <form className="flex flex-col gap-3" onSubmit={(event) => {
+      event.preventDefault();
+      const copies = parseMm(count);
+      const gap = parseMm(spacing);
+      if (!targetId || copies == null || gap == null || copies < 2 || gap === 0) return;
+      addFeature({ type: "pattern", id: uid(), name: "Padrão", targetId, axis, count: Math.round(copies), spacing: gap });
+    }}>
+      <p className="text-xs text-muted">Repete o sólido ao longo de um eixo. A quantidade e o espaçamento continuam editáveis.</p>
+      <div className="grid grid-cols-2 gap-2">
+        <Field label="Quantidade" value={count} onChange={setCount} suffix="" />
+        <Field label="Espaço" value={spacing} onChange={setSpacing} />
+      </div>
+      <div className="grid grid-cols-3 gap-1">
+        {(["X", "Y", "Z"] as const).map((item) => <Toggle key={item} active={axis === item} onClick={() => setAxis(item)} label={item} />)}
+      </div>
+      <Button type="submit" variant="gold" disabled={!targetId} data-testid="create-feature">Repetir</Button>
     </form>
   );
 }

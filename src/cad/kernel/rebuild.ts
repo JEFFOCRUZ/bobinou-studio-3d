@@ -30,6 +30,9 @@ import type {
   ProjectFile,
   RebuildResult,
   RectangleEntity,
+  MirrorFeature,
+  PatternFeature,
+  RevolveFeature,
   ShellFeature,
   SketchFeature,
   SphereFeature,
@@ -272,6 +275,45 @@ function applyFillet(bodies: Body[], feature: FilletFeature | ChamferFeature): v
   target.featureIds.push(feature.id);
 }
 
+function axisVector(axis: "X" | "Y" | "Z"): Vec3 {
+  if (axis === "X") return [1, 0, 0];
+  if (axis === "Y") return [0, 1, 0];
+  return [0, 0, 1];
+}
+
+function revolveSketch(sketch: SketchFeature, feature: RevolveFeature): Shape3D {
+  const entity = sketch.entities.find((item) => item.kind === "rectangle" || item.kind === "circle");
+  if (!entity) throw new Error("A revolução precisa de um retângulo ou círculo que não cruze o eixo.");
+  if (feature.angle <= 0 || feature.angle > 360) throw new Error("O ângulo deve estar entre 0 e 360 graus.");
+  const drawing = entity.kind === "rectangle"
+    ? drawRectangle(entity.width, entity.height).translate(entity.centerX, entity.centerY)
+    : drawCircle(entity.radius).translate(entity.cx, entity.cy);
+  const sketched = drawing.sketchOnPlane(sketch.plane, sketch.origin);
+  return asSolid(sketched.revolve(axisVector(feature.axis), { origin: [0, 0, 0], angle: feature.angle }), "A revolução não gerou um sólido. Afaste o perfil do eixo.");
+}
+
+function applyMirror(bodies: Body[], feature: MirrorFeature): void {
+  const target = lastBody(bodies, feature.targetId);
+  const mirrored = target.shape.clone().mirror(feature.plane, [0, 0, 0]);
+  target.shape = feature.keepOriginal ? target.shape.fuse(mirrored) : mirrored;
+  target.featureIds.push(feature.id);
+}
+
+function applyPattern(bodies: Body[], feature: PatternFeature): void {
+  const target = lastBody(bodies, feature.targetId);
+  if (feature.count < 2) throw new Error("O padrão precisa de pelo menos duas cópias.");
+  if (feature.spacing === 0) throw new Error("O espaçamento não pode ser zero.");
+  const step = scale(axisVector(feature.axis), feature.spacing);
+  const seed = target.shape.clone();
+  let shape = target.shape;
+  for (let index = 1; index < feature.count; index += 1) {
+    const copy = seed.clone().translate(scale(step, index));
+    shape = shape.fuse(copy);
+  }
+  target.shape = shape;
+  target.featureIds.push(feature.id);
+}
+
 function applyShell(bodies: Body[], feature: ShellFeature): void {
   const target = lastBody(bodies, feature.targetId);
   if (feature.thickness <= 0) throw new Error("A espessura da casca deve ser maior que zero.");
@@ -364,6 +406,18 @@ export function buildProject(project: ProjectFile): Build {
         case "fillet":
         case "chamfer":
           applyFillet(bodies, feature);
+          break;
+        case "revolve": {
+          const sketch = sketches.get(feature.sketchId);
+          if (!sketch) throw new Error("Esboço não encontrado.");
+          bodies.push({ featureId: feature.id, name: feature.name, featureIds: [feature.id, feature.sketchId], shape: revolveSketch(sketch, feature) });
+          break;
+        }
+        case "mirror":
+          applyMirror(bodies, feature);
+          break;
+        case "pattern":
+          applyPattern(bodies, feature);
           break;
         case "shell":
           applyShell(bodies, feature);

@@ -15,6 +15,9 @@ import {
   Triangle,
   Type,
   Layers,
+  FlipHorizontal2,
+  Copy,
+  RotateCw,
   type LucideIcon,
 } from "lucide-react";
 import type { Tool } from "../cad/types";
@@ -50,6 +53,9 @@ const GROUPS: { title: string; tools: { id: Tool; label: string; icon: LucideIco
       { id: "fillet", label: "Bordas", icon: Spline },
       { id: "chamfer", label: "Chanfro", icon: Triangle },
       { id: "shell", label: "Casca", icon: Layers },
+      { id: "revolve", label: "Revolver", icon: RotateCw },
+      { id: "mirror", label: "Espelho", icon: FlipHorizontal2 },
+      { id: "pattern", label: "Padrão", icon: Copy },
       { id: "text", label: "Texto", icon: Type },
     ],
   },

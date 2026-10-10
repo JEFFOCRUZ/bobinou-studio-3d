@@ -132,6 +132,35 @@ export type ChamferFeature = {
   anchor?: Vec3;
 };
 
+export type RevolveFeature = {
+  type: "revolve";
+  id: string;
+  name: string;
+  sketchId: string;
+  axis: "X" | "Y" | "Z";
+  /** Graus. 360 é uma volta completa. */
+  angle: number;
+};
+
+export type MirrorFeature = {
+  type: "mirror";
+  id: string;
+  name: string;
+  targetId: string;
+  plane: PlaneId;
+  keepOriginal: boolean;
+};
+
+export type PatternFeature = {
+  type: "pattern";
+  id: string;
+  name: string;
+  targetId: string;
+  axis: "X" | "Y" | "Z";
+  count: number;
+  spacing: number;
+};
+
 export type ShellFeature = {
   type: "shell";
   id: string;
@@ -168,6 +197,9 @@ export type Feature =
   | FilletFeature
   | ChamferFeature
   | ShellFeature
+  | RevolveFeature
+  | MirrorFeature
+  | PatternFeature
   | TextFeature;
 
 export type ProjectFile = {
@@ -229,6 +261,9 @@ export type Tool =
   | "fillet"
   | "chamfer"
   | "shell"
+  | "revolve"
+  | "mirror"
+  | "pattern"
   | "text";
 
 export type EvalResult = {

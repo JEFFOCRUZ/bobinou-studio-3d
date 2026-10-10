@@ -43,6 +43,29 @@ export function Viewport() {
     },
     onPull: (distance) => useEditor.getState().pullExtrude(distance),
     onPlaceText: (position) => useEditor.getState().placeText(position),
+    sketchPoints: () => {
+      const state = useEditor.getState();
+      const points: [number, number][] = [];
+      for (const feature of state.project.features) {
+        if (feature.type !== "sketch" || feature.plane !== state.plane) continue;
+        for (const entity of feature.entities) {
+          if (entity.kind === "line") {
+            points.push([entity.x1, entity.y1], [entity.x2, entity.y2], [(entity.x1 + entity.x2) / 2, (entity.y1 + entity.y2) / 2]);
+          } else if (entity.kind === "rectangle") {
+            const hx = entity.width / 2;
+            const hy = entity.height / 2;
+            points.push(
+              [entity.centerX, entity.centerY],
+              [entity.centerX - hx, entity.centerY - hy],
+              [entity.centerX + hx, entity.centerY - hy],
+              [entity.centerX + hx, entity.centerY + hy],
+              [entity.centerX - hx, entity.centerY + hy],
+            );
+          } else points.push([entity.cx, entity.cy]);
+        }
+      }
+      return points;
+    },
   };
 
   useEffect(() => {

@@ -27,6 +27,12 @@ export function featureLabel(feature: Feature): string {
       return feature.anchor ? `Borda ${trim(feature.radius)} mm` : `Bordas ${trim(feature.radius)} mm`;
     case "chamfer":
       return feature.anchor ? `Chanfro ${trim(feature.distance)} mm` : `Chanfros ${trim(feature.distance)} mm`;
+    case "revolve":
+      return `Revolução ${trim(feature.angle)}°`;
+    case "mirror":
+      return `Espelho ${feature.plane}`;
+    case "pattern":
+      return `Padrão ${feature.count} × ${trim(feature.spacing)} mm`;
     case "shell":
       return `Casca ${trim(feature.thickness)} mm`;
     case "text":

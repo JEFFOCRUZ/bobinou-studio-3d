@@ -21,6 +21,7 @@ export type ViewportHandlers = {
   pullInfo: () => { plane: PlaneId; bounds: ProfileBounds; distance: number } | null;
   onPull: (distance: number) => void;
   onPlaceText: (position: [number, number]) => void;
+  sketchPoints: () => [number, number][];
 };
 
 type Drag = { kind: "rectangle" | "circle" | "line"; start: [number, number]; pointer: number };
@@ -151,7 +152,20 @@ export function createViewport(host: HTMLElement, handlers: ViewportHandlers): V
     if (t < 0) return null;
     const world = raycaster.ray.origin.clone().add(raycaster.ray.direction.clone().multiplyScalar(t));
     const uv = worldToPlane(handlers.plane(), ORIGIN, [world.x, world.y, world.z]);
-    return [snapMm(uv[0]), snapMm(uv[1])];
+    return snapToSketch([snapMm(uv[0]), snapMm(uv[1])]);
+  }
+
+  function snapToSketch(uv: [number, number]): [number, number] {
+    let best = uv;
+    let bestDistance = 2;
+    for (const point of handlers.sketchPoints()) {
+      const distance = Math.hypot(point[0] - uv[0], point[1] - uv[1]);
+      if (distance <= bestDistance) {
+        bestDistance = distance;
+        best = point;
+      }
+    }
+    return best;
   }
 
   function screenOf(point: Vec3): { x: number; y: number } | null {

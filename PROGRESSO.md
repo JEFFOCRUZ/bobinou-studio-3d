@@ -30,6 +30,7 @@ Licença do WASM: LGPL-2.1. Ver `NOTICE`.
 - Perfil de linhas fechado, cubo, cilindro, esfera, booleano, extrusão no plano XZ, filete, chanfro, casca e erro de perfil aberto sem derrubar o sólido seguinte.
 - Retângulo com círculo interno extruda a chapa e preserva o furo (`60×40×5 − π×3²×5`).
 - Placa de fabricação 80 × 40 × 5 mm, quatro furos Ø6 mm e filete de 2 mm numa aresta. Ao reabrir o JSON e mudar a largura para 100 mm, o volume e a caixa são recalculados.
+- Revolução de 360° no plano XZ em torno de Z, espelho no plano YZ e padrão linear de 3 cópias. Checklist em `CHECKLIST.md`.
 
 `npm run build` gera o worker e `replicad_single.wasm`.
 

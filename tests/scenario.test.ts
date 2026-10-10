@@ -262,6 +262,45 @@ describe("operações CAD", () => {
     expect(side.bbox).toEqual({ min: [-30, 0, -20], max: [30, 5, 20] });
   });
 
+  it("revolve, espelha e repete um sólido", () => {
+    const revolved = evaluateProject(
+      project([
+        {
+          type: "sketch",
+          id: "sketch",
+          name: "Perfil",
+          plane: "XZ",
+          origin: [0, 0, 0],
+          entities: [{ kind: "rectangle", id: "rect", centerX: 20, centerY: 0, width: 10, height: 6 }],
+        },
+        { type: "revolve", id: "rev", name: "Revolução", sketchId: "sketch", axis: "Z", angle: 360 },
+      ]),
+    );
+    expect(revolved.errors).toEqual([]);
+    expect(revolved.volume).toBeCloseTo(60 * 2 * Math.PI * 20, 0);
+
+    const mirrored = evaluateProject(
+      project([
+        { type: "box", id: "box", name: "Cubo", width: 10, depth: 10, height: 10, position: [20, 0, 0], rotation: [0, 0, 0] },
+        { type: "mirror", id: "mirror", name: "Espelho", targetId: "box", plane: "YZ", keepOriginal: true },
+      ]),
+    );
+    expect(mirrored.errors).toEqual([]);
+    expect(mirrored.volume).toBeCloseTo(2000, 2);
+    expect(mirrored.bbox?.min[0]).toBeLessThan(0);
+    expect(mirrored.bbox?.max[0]).toBeGreaterThan(0);
+
+    const repeated = evaluateProject(
+      project([
+        { type: "box", id: "box", name: "Cubo", width: 10, depth: 10, height: 10, position: [0, 0, 0], rotation: [0, 0, 0] },
+        { type: "pattern", id: "pat", name: "Padrão", targetId: "box", axis: "X", count: 3, spacing: 30 },
+      ]),
+    );
+    expect(repeated.errors).toEqual([]);
+    expect(repeated.volume).toBeCloseTo(3000, 2);
+    expect(repeated.bbox && repeated.bbox.max[0] - repeated.bbox.min[0]).toBeCloseTo(70, 2);
+  });
+
   it("abre um vaso com casca e topo removido", () => {
     const result = evaluateProject(
       project([
