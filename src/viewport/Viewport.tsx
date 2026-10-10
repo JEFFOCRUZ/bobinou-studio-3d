@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from "react";
 import { sketchPreview } from "../cad/preview";
 import { latestPullSketch } from "../cad/sketch";
 import type { PlaneId, Tool } from "../cad/types";
+import { cn } from "../lib/cn";
+import { toolHint } from "../lib/toolsMeta";
 import { useEditor } from "../store/editor";
 import { createViewport, type ViewName, type ViewportApi, type ViewportHandlers } from "./createViewport";
 
@@ -106,46 +108,59 @@ export function Viewport() {
     }
   }, [model]);
 
+  const contextHint = contextMessage(tool, plane);
+
   return (
-    <div className="relative min-h-0 min-w-0 flex-1 bg-[#e8eaed]" data-testid="viewport">
+    <div className="relative min-h-0 min-w-0 flex-1 bg-[#dfe3e8]" data-testid="viewport">
       <div ref={hostRef} className="absolute inset-0" />
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_45%,rgba(0,0,0,0.38))]" />
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_42%,rgba(15,18,24,0.42))]" />
+
       {label ? (
-        <div className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-8 rounded-md border border-gold/40 bg-ink/90 px-2 py-1 font-mono text-xs text-gold-bright" style={{ left: label.x, top: label.y }}>
+        <div
+          className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-9 rounded border border-gold/45 bg-ink/92 px-2.5 py-1 font-mono text-xs text-gold-bright shadow-lg"
+          style={{ left: label.x, top: label.y }}
+        >
           {label.text}
         </div>
       ) : null}
-      {tool === "text" ? (
-        <div className="absolute left-3 top-3 z-10 max-w-sm rounded-md border border-gold/40 bg-ink/90 px-3 py-2 text-xs text-paper">
-          Clique e arraste na placa para posicionar o texto. Ele fica sobre a face, sem atravessar para baixo.
-        </div>
-      ) : tool === "extrude" ? (
-        <div className="absolute left-3 top-3 z-10 max-w-sm rounded-md border border-gold/40 bg-ink/90 px-3 py-2 text-xs text-paper">
-          Puxe o perfil: arraste para cima ou para baixo. A altura fica editável na árvore.
-        </div>
-      ) : isDrawing(tool) ? (
-        <div className="absolute left-3 top-3 z-10 max-w-sm rounded-md border border-gold/40 bg-ink/90 px-3 py-2 text-xs text-paper">
-          Esboço no plano {plane}. Arraste na grade. A peça só se move com a ferramenta Mover.
-        </div>
-      ) : (
-        <div className="absolute left-3 top-3 z-10 flex flex-wrap gap-1">
-          <ViewButton testId="start-sketch" label="Novo esboço" onClick={() => { useEditor.getState().setTool("rectangle"); useEditor.getState().flash("Esboço aberto. Arraste na grade ou preencha as medidas."); }} />
-          <ViewButton testId="start-text" label="Texto" onClick={() => useEditor.getState().setTool("text")} />
-          <ViewButton testId="start-edge" label="Bordas" onClick={() => useEditor.getState().setTool("fillet")} />
-          <ViewButton testId="template-keychain" label="Chaveiro" onClick={() => useEditor.getState().applyTemplate("keychain")} />
-          <ViewButton testId="template-frame" label="Quadro" onClick={() => useEditor.getState().applyTemplate("frame")} />
-        </div>
-      )}
-      <div className="absolute bottom-3 left-3 z-10 flex flex-wrap gap-1">
-        <ViewButton testId="view-front" label="Frente" onClick={() => apiRef.current?.setView("front")} />
-        <ViewButton testId="view-top" label="Topo" onClick={() => apiRef.current?.setView("top")} />
-        <ViewButton testId="view-right" label="Lateral" onClick={() => apiRef.current?.setView("right")} />
-        <ViewButton testId="view-iso" label="Iso" onClick={() => apiRef.current?.setView("iso")} />
-        <ViewButton testId="view-fit" label="Ajustar" onClick={() => apiRef.current?.fit(model?.bbox ?? null)} />
-        <ViewButton testId="view-wire" label={wireframe ? "Sólido" : "Aramado"} onClick={() => useEditor.getState().toggleWireframe()} />
+
+      <div className="absolute left-3 top-3 z-10 flex max-w-[min(100%-1.5rem,22rem)] flex-col gap-2">
+        {contextHint ? (
+          <div className="rounded-lg border border-line/80 bg-ink/88 px-3 py-2 text-xs leading-relaxed text-paper shadow-lg backdrop-blur-md">
+            <div className="mb-0.5 text-[10px] font-medium uppercase tracking-[0.14em] text-gold">Comando</div>
+            {contextHint}
+          </div>
+        ) : (
+          <div className="flex flex-wrap gap-1">
+            <ViewButton
+              testId="start-sketch"
+              label="Novo esboço"
+              title="Abrir esboço (R)"
+              onClick={() => {
+                useEditor.getState().setTool("rectangle");
+                useEditor.getState().flash("Esboço aberto. Arraste na grade ou preencha as medidas.");
+              }}
+            />
+            <ViewButton testId="start-text" label="Texto" title="Texto (T)" onClick={() => useEditor.getState().setTool("text")} />
+            <ViewButton testId="start-edge" label="Bordas" title="Arredondar aresta (F)" onClick={() => useEditor.getState().setTool("fillet")} />
+            <ViewButton testId="template-keychain" label="Chaveiro" onClick={() => useEditor.getState().applyTemplate("keychain")} />
+            <ViewButton testId="template-frame" label="Quadro" onClick={() => useEditor.getState().applyTemplate("frame")} />
+          </div>
+        )}
+      </div>
+
+      <div className="absolute bottom-3 left-3 z-10 flex flex-wrap items-center gap-1 rounded-lg border border-line/70 bg-ink/82 p-1 shadow-lg backdrop-blur-md">
+        <ViewButton testId="view-front" label="Frente" title="Vista frontal" onClick={() => apiRef.current?.setView("front")} />
+        <ViewButton testId="view-top" label="Topo" title="Vista superior" onClick={() => apiRef.current?.setView("top")} />
+        <ViewButton testId="view-right" label="Lateral" title="Vista lateral" onClick={() => apiRef.current?.setView("right")} />
+        <ViewButton testId="view-iso" label="Iso" title="Vista isométrica" onClick={() => apiRef.current?.setView("iso")} />
+        <span className="mx-0.5 h-4 w-px bg-line" aria-hidden />
+        <ViewButton testId="view-fit" label="Ajustar" title="Enquadrar modelo (F se não estiver em ferramenta)" onClick={() => apiRef.current?.fit(model?.bbox ?? null)} />
+        <ViewButton testId="view-wire" label={wireframe ? "Sólido" : "Aramado"} title="Alternar aramado" onClick={() => useEditor.getState().toggleWireframe()} />
         <ViewButton
           testId="view-ortho"
           label={ortho ? "Perspectiva" : "Ortográfica"}
+          title="Alternar projeção"
           onClick={() => {
             const next = !ortho;
             setOrtho(next);
@@ -153,40 +168,90 @@ export function Viewport() {
           }}
         />
       </div>
-      {kernel.phase === "ready" && (model?.bodies.length ?? 0) === 0 && !isDrawing(tool) ? (
-        <div className="pointer-events-none absolute bottom-16 left-1/2 w-[min(100%-2rem,28rem)] -translate-x-1/2 text-center">
-          <p className="text-sm text-paper/90">Nenhum sólido no espaço.</p>
-          <p className="mt-1 text-xs text-muted">Clique em Novo esboço e arraste na grade, ou clique num plano colorido. A grade está em milímetros.</p>
-        </div>
-      ) : null}
-      {kernel.phase === "loading" ? (
-        <div className="absolute inset-0 z-20 grid place-items-center bg-[#e8eaed]/80">
-          <div className="text-center">
-            <LoaderCircle className="mx-auto size-6 animate-spin text-gold" />
-            <p className="mt-3 text-sm text-paper">Carregando o kernel OpenCascade</p>
-            <p className="mt-1 text-xs text-muted">O modelo B-Rep é calculado em WebAssembly, fora da malha visual.</p>
+
+      <div className="pointer-events-none absolute bottom-3 right-3 z-10 hidden rounded-lg border border-line/70 bg-ink/82 px-2.5 py-1.5 text-[10px] uppercase tracking-[0.14em] text-muted shadow-lg backdrop-blur-md sm:block">
+        Plano <span className="ml-1 text-paper">{plane}</span>
+      </div>
+
+      {kernel.phase === "ready" && (model?.bodies.length ?? 0) === 0 && !isDrawing(tool) && tool === "select" ? (
+        <div className="pointer-events-none absolute left-1/2 top-1/2 w-[min(100%-2rem,26rem)] -translate-x-1/2 -translate-y-1/2 text-center">
+          <div className="rounded-xl border border-line/60 bg-ink/55 px-5 py-4 shadow-xl backdrop-blur-sm">
+            <p className="text-sm font-medium text-paper">Espaço de modelagem</p>
+            <p className="mt-1.5 text-xs leading-relaxed text-muted">
+              Use <span className="text-gold-bright">Novo esboço</span> ou pressione <kbd className="rounded border border-line px-1 font-mono text-[10px] text-paper">R</kbd> e arraste na grade.
+              Depois <kbd className="rounded border border-line px-1 font-mono text-[10px] text-paper">E</kbd> para extrudir.
+            </p>
           </div>
         </div>
       ) : null}
+
+      {kernel.busy && kernel.phase === "ready" ? (
+        <div className="absolute left-1/2 top-3 z-20 flex -translate-x-1/2 items-center gap-2 rounded-full border border-gold/30 bg-ink/90 px-3 py-1 text-xs text-gold-bright shadow-lg">
+          <LoaderCircle className="size-3.5 animate-spin" />
+          Recalculando B-Rep…
+        </div>
+      ) : null}
+
+      {kernel.phase === "loading" ? (
+        <div className="absolute inset-0 z-20 grid place-items-center bg-[#dfe3e8]/85 backdrop-blur-[2px]">
+          <div className="text-center">
+            <LoaderCircle className="mx-auto size-6 animate-spin text-gold" />
+            <p className="mt-3 text-sm text-ink/90">Carregando o kernel OpenCascade</p>
+            <p className="mt-1 text-xs text-ink/55">O modelo B-Rep é calculado em WebAssembly, fora da malha visual.</p>
+          </div>
+        </div>
+      ) : null}
+
       {kernel.phase === "error" ? (
-        <div className="absolute inset-x-3 top-3 z-20 rounded-md border border-danger/40 bg-ink/90 px-3 py-2 text-sm text-danger">
+        <div className="absolute inset-x-3 top-3 z-20 rounded-lg border border-danger/40 bg-ink/92 px-3 py-2 text-sm text-danger shadow-lg">
           {kernel.message || "O kernel geométrico não iniciou."}
+          <p className="mt-1 text-xs text-muted">{toolHint("select")}</p>
         </div>
       ) : null}
     </div>
   );
 }
 
-function ViewButton({ label, onClick, testId }: { label: string; onClick: () => void; testId: string }) {
+function ViewButton({
+  label,
+  onClick,
+  testId,
+  title,
+}: {
+  label: string;
+  onClick: () => void;
+  testId: string;
+  title?: string;
+}) {
   return (
-    <button type="button" data-testid={testId} onClick={onClick} className="h-7 rounded-md border border-line bg-ink/80 px-2 text-[11px] text-paper hover:border-gold/50">
+    <button
+      type="button"
+      data-testid={testId}
+      title={title ?? label}
+      onClick={onClick}
+      className={cn(
+        "h-7 rounded-md border border-transparent px-2 text-[11px] text-paper transition-colors",
+        "hover:border-gold/40 hover:bg-gold/10 hover:text-gold-bright",
+      )}
+    >
       {label}
     </button>
   );
 }
 
+function contextMessage(tool: Tool, plane: PlaneId): string | null {
+  if (tool === "text") return "Clique e arraste na placa para posicionar o texto. Ele fica sobre a face, sem atravessar para baixo.";
+  if (tool === "extrude") return "Puxe o perfil: arraste para cima ou para baixo. A altura fica editável na árvore.";
+  if (tool === "fillet" || tool === "chamfer") return "Selecione uma aresta no sólido e confirme o raio no painel.";
+  if (tool === "move") return "Arraste o corpo selecionado. O esboço permanece no plano até você usar Mover.";
+  if (tool === "hole") return "Informe diâmetro e posição no painel, ou ajuste depois na árvore.";
+  if (isDrawing(tool)) return `Esboço no plano ${plane}. Arraste na grade. Esc cancela o comando.`;
+  if (tool !== "select") return toolHint(tool);
+  return null;
+}
+
 function isDrawing(tool: Tool): boolean {
-  return tool === "line" || tool === "rectangle" || tool === "circle";
+  return tool === "line" || tool === "rectangle" || tool === "circle" || tool === "arc" || tool === "ellipse" || tool === "polygon";
 }
 
 export type { ViewName, PlaneId };

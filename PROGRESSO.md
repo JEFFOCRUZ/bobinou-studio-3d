@@ -4,7 +4,7 @@ Atualizado em 10 de outubro de 2026. Última auditoria em `AUDITORIA_FUNCIONAL.m
 
 ## Estado
 
-O MVP geométrico está implementado e o cenário obrigatório passa em teste automatizado no kernel Open CASCADE. A interface do editor está ligada a esse kernel. A publicação na Vercel ainda depende do botão Publish deste ambiente: o `vercel.json` está pronto e nenhuma credencial foi gravada no repositório.
+O MVP geométrico está implementado e o cenário obrigatório passa em teste automatizado no kernel Open CASCADE. A interface do editor está ligada a esse kernel. A UI ganhou atalhos de ferramenta (V/L/R/C/E/H/F/M/T), dicas contextuais no viewport, barra de status com comando ativo e polish visual da shell CAD. O projeto `bobinou-studio-3d` na Vercel (escopo `jeffocruzs-projects`) já publica o `main` do GitHub.
 
 ## Decisão de kernel
 

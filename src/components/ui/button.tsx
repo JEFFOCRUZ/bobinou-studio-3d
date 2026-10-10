@@ -8,7 +8,7 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        gold: "bg-gold text-white hover:bg-gold-bright",
+        gold: "bg-gold text-ink hover:bg-gold-bright",
         ghost: "bg-transparent text-paper hover:bg-white/5",
         line: "border border-line bg-elevated text-paper hover:border-gold/60",
         danger: "border border-danger/40 text-danger hover:bg-danger/10",
@@ -16,7 +16,7 @@ const buttonVariants = cva(
       size: {
         sm: "h-8 px-2.5 text-xs",
         md: "h-9 px-3",
-        icon: "size-9",
+        icon: "size-8",
       },
     },
     defaultVariants: { variant: "line", size: "md" },

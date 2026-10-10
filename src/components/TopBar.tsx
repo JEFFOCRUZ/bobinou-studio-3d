@@ -1,9 +1,18 @@
-import { Download, FolderOpen, HardDriveDownload, PanelRight, Redo2, Save, Undo2, UserRound } from "lucide-react";
-import { useRef } from "react";
+import {
+  Download,
+  FolderOpen,
+  HardDriveDownload,
+  PanelRight,
+  Redo2,
+  Save,
+  Undo2,
+  UserRound,
+} from "lucide-react";
+import { useRef, type ReactNode } from "react";
 import { parseProjectFile } from "../persistence/file";
+import { guardUnsaved, useEditor } from "../store/editor";
 import { Logo } from "./Logo";
 import { Button } from "./ui/button";
-import { guardUnsaved, useEditor } from "../store/editor";
 
 export function TopBar({
   onExportStl,
@@ -32,79 +41,111 @@ export function TopBar({
   const fileRef = useRef<HTMLInputElement>(null);
 
   return (
-    <header className="flex h-14 shrink-0 items-center gap-3 border-b border-line bg-panel px-3">
+    <header className="relative flex h-12 shrink-0 items-center gap-2 border-b border-line bg-panel px-2.5 sm:px-3">
       <Logo />
-      <div className="mx-1 hidden h-6 w-px bg-line sm:block" />
-      <input
-        data-testid="project-name"
-        aria-label="Nome do projeto"
-        value={name}
-        onChange={(event) => rename(event.target.value)}
-        className="hidden h-8 min-w-0 max-w-56 flex-1 rounded-md border border-transparent bg-transparent px-2 text-sm text-paper outline-none hover:border-line focus:border-gold sm:block"
-      />
-      {dirty ? <span className="hidden text-[10px] uppercase tracking-[0.14em] text-gold sm:inline">alterado</span> : null}
-      <div className="ml-auto flex items-center gap-1">
-        <Button size="icon" variant="ghost" aria-label="Desfazer" disabled={!canUndo} onClick={undo}>
-          <Undo2 className="size-4" />
-        </Button>
-        <Button size="icon" variant="ghost" aria-label="Refazer" disabled={!canRedo} onClick={redo}>
-          <Redo2 className="size-4" />
-        </Button>
-        <Button size="sm" variant="ghost" data-testid="new-project" onClick={() => guardUnsaved(newProject)}>
-          Novo
-        </Button>
-        <Button size="sm" variant="ghost" data-testid="open-library" onClick={() => setLibraryOpen(true)}>
-          <FolderOpen className="size-4" />
-          <span className="hidden md:inline">Biblioteca</span>
-        </Button>
-        <Button size="sm" variant="ghost" data-testid="open-file" onClick={() => fileRef.current?.click()}>
-          <HardDriveDownload className="size-4" />
-          <span className="hidden lg:inline">Abrir arquivo</span>
-        </Button>
+      <div className="mx-1 hidden h-5 w-px bg-line sm:block" />
+      <div className="hidden min-w-0 items-center gap-2 sm:flex">
         <input
-          ref={fileRef}
-          data-testid="project-file"
-          type="file"
-          accept=".json,.bobinou.json,application/json"
-          className="hidden"
-          onChange={(event) => {
-            const file = event.target.files?.[0];
-            event.target.value = "";
-            if (!file) return;
-            void file.text().then((text) => {
-              try {
-                const project = parseProjectFile(text);
-                guardUnsaved(() => {
-                  openProject(project);
-                  flash(`Projeto “${project.name}” aberto do computador.`, "ok");
-                });
-              } catch (error) {
-                flash(error instanceof Error ? error.message : "Não foi possível abrir o arquivo.", "error");
-              }
-            });
-          }}
+          data-testid="project-name"
+          aria-label="Nome do projeto"
+          value={name}
+          onChange={(event) => rename(event.target.value)}
+          className="h-8 min-w-0 max-w-52 truncate rounded-md border border-transparent bg-transparent px-2 text-sm font-medium text-paper outline-none hover:border-line focus:border-gold"
         />
-        <Button size="sm" variant="ghost" data-testid="close-project" onClick={() => guardUnsaved(closeProject)}>
-          Fechar
-        </Button>
-        <Button size="sm" variant="line" data-testid="save-project" onClick={() => void save()}>
-          <Save className="size-4" />
-          Salvar arquivo
-        </Button>
-        <Button size="sm" variant="gold" data-testid="export-stl" disabled={busy} onClick={onExportStl}>
-          <Download className="size-4" />
-          STL
-        </Button>
-        <Button size="sm" variant="line" data-testid="export-step" className="hidden lg:inline-flex" disabled={busy} onClick={onExportStep}>
-          STEP
-        </Button>
-        <Button size="icon" variant="ghost" aria-label="Conta" onClick={() => setAccountOpen(true)}>
+        {dirty ? (
+          <span className="rounded border border-gold/30 bg-gold/10 px-1.5 py-0.5 text-[10px] uppercase tracking-[0.12em] text-gold">
+            alterado
+          </span>
+        ) : (
+          <span className="text-[10px] uppercase tracking-[0.12em] text-muted">salvo</span>
+        )}
+      </div>
+
+      <div className="ml-auto flex items-center gap-0.5 sm:gap-1">
+        <ToolbarGroup>
+          <Button size="icon" variant="ghost" aria-label="Desfazer (Ctrl+Z)" title="Desfazer · Ctrl+Z" disabled={!canUndo} onClick={undo}>
+            <Undo2 className="size-4" />
+          </Button>
+          <Button size="icon" variant="ghost" aria-label="Refazer (Ctrl+Y)" title="Refazer · Ctrl+Y" disabled={!canRedo} onClick={redo}>
+            <Redo2 className="size-4" />
+          </Button>
+        </ToolbarGroup>
+
+        <Divider />
+
+        <ToolbarGroup>
+          <Button size="sm" variant="ghost" data-testid="new-project" title="Novo projeto" onClick={() => guardUnsaved(newProject)}>
+            Novo
+          </Button>
+          <Button size="sm" variant="ghost" data-testid="open-library" title="Biblioteca local" onClick={() => setLibraryOpen(true)}>
+            <FolderOpen className="size-4" />
+            <span className="hidden md:inline">Biblioteca</span>
+          </Button>
+          <Button size="sm" variant="ghost" data-testid="open-file" title="Abrir .bobinou.json do computador" onClick={() => fileRef.current?.click()}>
+            <HardDriveDownload className="size-4" />
+            <span className="hidden lg:inline">Abrir</span>
+          </Button>
+          <input
+            ref={fileRef}
+            data-testid="project-file"
+            type="file"
+            accept=".json,.bobinou.json,application/json"
+            className="hidden"
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              event.target.value = "";
+              if (!file) return;
+              void file.text().then((text) => {
+                try {
+                  const project = parseProjectFile(text);
+                  guardUnsaved(() => {
+                    openProject(project);
+                    flash(`Projeto “${project.name}” aberto do computador.`, "ok");
+                  });
+                } catch (error) {
+                  flash(error instanceof Error ? error.message : "Não foi possível abrir o arquivo.", "error");
+                }
+              });
+            }}
+          />
+          <Button size="sm" variant="ghost" data-testid="close-project" title="Fechar projeto" onClick={() => guardUnsaved(closeProject)}>
+            Fechar
+          </Button>
+        </ToolbarGroup>
+
+        <Divider />
+
+        <ToolbarGroup>
+          <Button size="sm" variant="line" data-testid="save-project" title="Salvar arquivo · Ctrl+S" onClick={() => void save()}>
+            <Save className="size-4" />
+            <span className="hidden sm:inline">Salvar</span>
+          </Button>
+          <Button size="sm" variant="gold" data-testid="export-stl" disabled={busy} title="Exportar STL para impressão" onClick={onExportStl}>
+            <Download className="size-4" />
+            STL
+          </Button>
+          <Button size="sm" variant="line" data-testid="export-step" className="hidden lg:inline-flex" disabled={busy} title="Exportar STEP" onClick={onExportStep}>
+            STEP
+          </Button>
+        </ToolbarGroup>
+
+        <Divider />
+
+        <Button size="icon" variant="ghost" aria-label="Conta" title="Conta e nuvem" onClick={() => setAccountOpen(true)}>
           <UserRound className="size-4" />
         </Button>
-        <Button size="icon" variant="ghost" className="md:hidden" aria-label="Painel" onClick={() => setPanelOpen(!panelOpen)}>
+        <Button size="icon" variant="ghost" className="md:hidden" aria-label="Painel" title="Propriedades" onClick={() => setPanelOpen(!panelOpen)}>
           <PanelRight className="size-4" />
         </Button>
       </div>
     </header>
   );
+}
+
+function ToolbarGroup({ children }: { children: ReactNode }) {
+  return <div className="flex items-center gap-0.5">{children}</div>;
+}
+
+function Divider() {
+  return <div className="mx-0.5 hidden h-5 w-px bg-line sm:block" aria-hidden />;
 }

@@ -14,8 +14,13 @@ import { Button } from "./components/ui/button";
 import { Modal } from "./components/ui/dialog";
 import { downloadBytes, fileSlug } from "./lib/format";
 import { cn } from "./lib/cn";
+import { TOOL_META } from "./lib/toolsMeta";
 import { useEditor } from "./store/editor";
 import { Viewport } from "./viewport/Viewport";
+
+const SHORTCUTS = Object.fromEntries(
+  TOOL_META.filter((tool) => tool.shortcut).map((tool) => [tool.shortcut!.toLowerCase(), tool.id]),
+) as Record<string, (typeof TOOL_META)[number]["id"]>;
 
 export default function App() {
   const [report, setReport] = useState<StlReport | null>(null);
@@ -23,6 +28,7 @@ export default function App() {
   const clearConfirm = useEditor((state) => state.clearConfirm);
   const panelOpen = useEditor((state) => state.panelOpen);
   const toast = useEditor((state) => state.toast);
+  const kernelBusy = useEditor((state) => state.kernel.busy || state.kernel.phase === "loading");
 
   useEffect(() => {
     const kernel = getKernel();
@@ -64,19 +70,37 @@ export default function App() {
     function onKey(event: KeyboardEvent) {
       const target = event.target;
       if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) return;
+      if (event.metaKey || event.ctrlKey || event.altKey) {
+        const state = useEditor.getState();
+        const key = event.key.toLowerCase();
+        if (key === "s") {
+          event.preventDefault();
+          void state.save();
+        } else if (key === "z") {
+          event.preventDefault();
+          if (event.shiftKey) state.redo();
+          else state.undo();
+        } else if (key === "y") {
+          event.preventDefault();
+          state.redo();
+        }
+        return;
+      }
       const state = useEditor.getState();
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
+      if (event.key === "Escape") {
+        state.setTool("select");
+        return;
+      }
+      if (event.key === "Delete" || event.key === "Backspace") {
+        state.removeSelection();
+        return;
+      }
+      const toolId = SHORTCUTS[event.key.toLowerCase()];
+      if (toolId) {
         event.preventDefault();
-        void state.save();
-      } else if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "z") {
-        event.preventDefault();
-        if (event.shiftKey) state.redo();
-        else state.undo();
-      } else if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "y") {
-        event.preventDefault();
-        state.redo();
-      } else if (event.key === "Escape") state.setTool("select");
-      else if (event.key === "Delete" || event.key === "Backspace") state.removeSelection();
+        if (toolId === "fuse" || toolId === "cut") state.booleanOp(toolId);
+        else state.setTool(toolId);
+      }
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -120,13 +144,25 @@ export default function App() {
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-ink text-paper">
+      {kernelBusy ? (
+        <div className="h-0.5 shrink-0 overflow-hidden bg-line">
+          <div className="progress-bar h-full w-1/3 bg-gold" />
+        </div>
+      ) : (
+        <div className="h-0.5 shrink-0 bg-transparent" />
+      )}
       <TopBar onExportStl={() => void exportStl()} onExportStep={() => void exportStep()} />
       <div className="relative flex min-h-0 flex-1">
         <div className="hidden md:block">
           <ToolRail />
         </div>
         <Viewport />
-        <aside className={cn("absolute inset-y-0 right-0 z-30 w-[min(100%,340px)] flex-col border-l border-line bg-panel/95 backdrop-blur-md md:static md:z-auto md:flex md:shrink-0", panelOpen ? "flex" : "max-md:hidden")}>
+        <aside
+          className={cn(
+            "absolute inset-y-0 right-0 z-30 w-[min(100%,352px)] flex-col border-l border-line bg-panel/96 backdrop-blur-md md:static md:z-auto md:flex md:shrink-0",
+            panelOpen ? "flex" : "max-md:hidden",
+          )}
+        >
           <Inspector />
           <ObjectTree />
         </aside>
@@ -156,7 +192,17 @@ export default function App() {
         </div>
       </Modal>
       {toast ? (
-        <div data-testid="toast" className={cn("fixed bottom-12 left-1/2 z-40 max-w-md -translate-x-1/2 rounded-md border px-3 py-2 text-sm shadow-xl", toast.tone === "error" ? "border-danger/50 bg-ink text-danger" : "border-gold/40 bg-ink text-paper")}>
+        <div
+          data-testid="toast"
+          className={cn(
+            "toast-enter fixed bottom-12 left-1/2 z-40 max-w-md -translate-x-1/2 rounded-lg border px-3.5 py-2.5 text-sm shadow-2xl backdrop-blur-md",
+            toast.tone === "error"
+              ? "border-danger/50 bg-ink/95 text-danger"
+              : toast.tone === "ok"
+                ? "border-gold/45 bg-ink/95 text-gold-bright"
+                : "border-line bg-ink/95 text-paper",
+          )}
+        >
           {toast.message}
         </div>
       ) : null}

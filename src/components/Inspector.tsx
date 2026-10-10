@@ -20,10 +20,23 @@ export function Inspector() {
   const creating = tool !== "select" && tool !== "fuse" && tool !== "cut";
 
   return (
-    <section className="min-h-0 flex-1 overflow-y-auto p-3">
-      <h2 className="mb-3 text-[10px] uppercase tracking-[0.18em] text-muted">{creating ? "Comando" : "Propriedades"}</h2>
+    <section className="min-h-0 flex-1 overflow-y-auto p-3 scrollbar-thin">
+      <div className="mb-3 flex items-end justify-between gap-2">
+        <h2 className="text-[10px] font-medium uppercase tracking-[0.18em] text-muted">
+          {creating ? "Comando" : "Propriedades"}
+        </h2>
+        {creating ? (
+          <span className="text-[10px] text-muted">
+            Esc <span className="text-paper/70">selecionar</span>
+          </span>
+        ) : null}
+      </div>
       {creating ? <CreatePanel key={tool} tool={tool} /> : <SelectionProperties />}
-      {!creating && selection ? <p className="mt-3 text-[11px] leading-relaxed text-muted">{hint(findFeature(project, selection.featureId))}</p> : null}
+      {!creating && selection ? (
+        <p className="mt-3 border-t border-line/70 pt-3 text-[11px] leading-relaxed text-muted">
+          {hint(findFeature(project, selection.featureId))}
+        </p>
+      ) : null}
     </section>
   );
 }
