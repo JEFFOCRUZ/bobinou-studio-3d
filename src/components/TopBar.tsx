@@ -1,11 +1,12 @@
 import {
-  Download,
+  ChevronDown,
   FolderOpen,
   HardDriveDownload,
   LayoutTemplate,
   PanelRight,
   Redo2,
   Save,
+  Share2,
   Undo2,
   UserRound,
 } from "lucide-react";
@@ -43,24 +44,37 @@ export function TopBar({
   const fileRef = useRef<HTMLInputElement>(null);
 
   return (
-    <header className="relative flex h-12 shrink-0 items-center gap-2 border-b border-line bg-panel px-2.5 sm:px-3">
-      <Logo />
+    <header className="relative z-30 flex h-12 shrink-0 items-center gap-1 border-b border-black/5 bg-white/85 px-3 backdrop-blur-xl">
+      <Logo compact />
       <div className="mx-1 hidden h-5 w-px bg-line sm:block" />
-      <div className="hidden min-w-0 items-center gap-2 sm:flex">
+
+      <label className="flex min-w-0 items-center gap-1 rounded-lg px-1.5 py-1 hover:bg-black/[0.03]">
         <input
           data-testid="project-name"
           aria-label="Nome do projeto"
           value={name}
           onChange={(event) => rename(event.target.value)}
-          className="h-8 min-w-0 max-w-52 truncate rounded-md border border-transparent bg-transparent px-2 text-sm font-medium text-paper outline-none hover:border-line focus:border-gold"
+          className="min-w-0 max-w-44 truncate bg-transparent text-sm font-medium text-ink outline-none"
         />
-        {dirty ? (
-          <span className="rounded border border-gold/30 bg-gold/10 px-1.5 py-0.5 text-[10px] uppercase tracking-[0.12em] text-gold">
-            alterado
-          </span>
-        ) : (
-          <span className="text-[10px] uppercase tracking-[0.12em] text-muted">salvo</span>
-        )}
+        <ChevronDown className="size-3.5 shrink-0 text-muted" />
+        {dirty ? <span className="ml-1 size-1.5 rounded-full bg-gold" title="Alterado" /> : null}
+      </label>
+
+      <nav className="ml-1 hidden items-center gap-0.5 text-[13px] text-muted lg:flex">
+        <MenuLabel>Arquivo</MenuLabel>
+        <MenuLabel>Editar</MenuLabel>
+        <button type="button" className="rounded-lg px-2 py-1 hover:bg-black/[0.04] hover:text-ink" onClick={() => setModelsOpen(true)}>
+          Item
+        </button>
+        <MenuLabel>Visualização</MenuLabel>
+        <MenuLabel>Ajuda</MenuLabel>
+      </nav>
+
+      <div className="mx-auto hidden items-center gap-2 rounded-full bg-elevated/80 px-3 py-1 text-xs text-muted xl:flex">
+        <span>Modelagem no navegador</span>
+        <button type="button" className="font-medium text-gold hover:text-gold-dim" onClick={() => setModelsOpen(true)}>
+          Abrir modelos
+        </button>
       </div>
 
       <div className="ml-auto flex items-center gap-0.5 sm:gap-1">
@@ -85,11 +99,11 @@ export function TopBar({
           </Button>
           <Button size="sm" variant="ghost" data-testid="open-library" title="Biblioteca local" onClick={() => setLibraryOpen(true)}>
             <FolderOpen className="size-4" />
-            <span className="hidden lg:inline">Biblioteca</span>
+            <span className="hidden xl:inline">Biblioteca</span>
           </Button>
-          <Button size="sm" variant="ghost" data-testid="open-file" title="Abrir .bobinou.json do computador" onClick={() => fileRef.current?.click()}>
+          <Button size="sm" variant="ghost" data-testid="open-file" title="Abrir .bobinou.json" onClick={() => fileRef.current?.click()}>
             <HardDriveDownload className="size-4" />
-            <span className="hidden lg:inline">Abrir</span>
+            <span className="hidden xl:inline">Abrir</span>
           </Button>
           <input
             ref={fileRef}
@@ -122,16 +136,16 @@ export function TopBar({
         <Divider />
 
         <ToolbarGroup>
-          <Button size="sm" variant="line" data-testid="save-project" title="Salvar arquivo · Ctrl+S" onClick={() => void save()}>
+          <Button size="sm" variant="ghost" data-testid="save-project" title="Salvar · Ctrl+S" onClick={() => void save()}>
             <Save className="size-4" />
             <span className="hidden sm:inline">Salvar</span>
           </Button>
-          <Button size="sm" variant="gold" data-testid="export-stl" disabled={busy} title="Exportar STL para impressão" onClick={onExportStl}>
-            <Download className="size-4" />
-            STL
-          </Button>
           <Button size="sm" variant="line" data-testid="export-step" className="hidden lg:inline-flex" disabled={busy} title="Exportar STEP" onClick={onExportStep}>
             STEP
+          </Button>
+          <Button size="sm" variant="gold" data-testid="export-stl" disabled={busy} title="Exportar STL" onClick={onExportStl}>
+            <Share2 className="size-4" />
+            Exportar
           </Button>
         </ToolbarGroup>
 
@@ -140,12 +154,16 @@ export function TopBar({
         <Button size="icon" variant="ghost" aria-label="Conta" title="Conta e nuvem" onClick={() => setAccountOpen(true)}>
           <UserRound className="size-4" />
         </Button>
-        <Button size="icon" variant="ghost" className="md:hidden" aria-label="Painel" title="Propriedades" onClick={() => setPanelOpen(!panelOpen)}>
+        <Button size="icon" variant="ghost" className="md:hidden" aria-label="Painel" title="História" onClick={() => setPanelOpen(!panelOpen)}>
           <PanelRight className="size-4" />
         </Button>
       </div>
     </header>
   );
+}
+
+function MenuLabel({ children }: { children: ReactNode }) {
+  return <span className="cursor-default rounded-lg px-2 py-1">{children}</span>;
 }
 
 function ToolbarGroup({ children }: { children: ReactNode }) {

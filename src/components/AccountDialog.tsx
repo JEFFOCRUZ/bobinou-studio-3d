@@ -31,12 +31,12 @@ export function AccountDialog() {
     >
       {cloudConfigured ? null : (
         <p className="text-sm leading-relaxed text-muted">
-          Defina <span className="font-mono text-paper">VITE_SUPABASE_URL</span> e <span className="font-mono text-paper">VITE_SUPABASE_ANON_KEY</span> e execute o SQL em <span className="font-mono text-paper">supabase/schema.sql</span>. Até lá, Salvar grava no navegador.
+          Defina <span className="font-mono text-ink">VITE_SUPABASE_URL</span> e <span className="font-mono text-ink">VITE_SUPABASE_ANON_KEY</span> e execute o SQL em <span className="font-mono text-ink">supabase/schema.sql</span>. Até lá, Salvar grava no navegador.
         </p>
       )}
       {cloudConfigured && user ? (
         <div className="flex flex-col gap-3">
-          <p className="text-sm text-paper">{user.email}</p>
+          <p className="text-sm text-ink">{user.email}</p>
           <Button
             variant="line"
             onClick={() => {

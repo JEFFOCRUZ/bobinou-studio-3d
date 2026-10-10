@@ -20,23 +20,22 @@ export function Inspector() {
   const creating = tool !== "select" && tool !== "fuse" && tool !== "cut";
 
   return (
-    <section className="min-h-0 flex-1 overflow-y-auto p-3 scrollbar-thin">
-      <div className="mb-3 flex items-end justify-between gap-2">
-        <h2 className="text-[10px] font-medium uppercase tracking-[0.18em] text-muted">
-          {creating ? "Comando" : "Propriedades"}
-        </h2>
-        {creating ? (
-          <span className="text-[10px] text-muted">
-            Esc <span className="text-paper/70">selecionar</span>
-          </span>
+    <section className="flex min-h-0 flex-1 flex-col">
+      <div className="flex items-center justify-between border-b border-line/70 px-3 py-2.5">
+        <div>
+          <h2 className="text-[13px] font-semibold text-ink">{creating ? "Comando" : "Propriedades"}</h2>
+          <p className="mt-0.5 text-[11px] text-muted">{creating ? "Parâmetros do recurso" : "Edição da seleção"}</p>
+        </div>
+        {creating ? <span className="text-[10px] text-muted">Esc</span> : <span className="rounded-lg border border-line px-2 py-1 text-[11px] text-muted">Selecionar</span>}
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto p-3 scrollbar-thin">
+        {creating ? <CreatePanel key={tool} tool={tool} /> : <SelectionProperties />}
+        {!creating && selection ? (
+          <p className="mt-3 border-t border-line pt-3 text-[11px] leading-relaxed text-muted">
+            {hint(findFeature(project, selection.featureId))}
+          </p>
         ) : null}
       </div>
-      {creating ? <CreatePanel key={tool} tool={tool} /> : <SelectionProperties />}
-      {!creating && selection ? (
-        <p className="mt-3 border-t border-line/70 pt-3 text-[11px] leading-relaxed text-muted">
-          {hint(findFeature(project, selection.featureId))}
-        </p>
-      ) : null}
     </section>
   );
 }
@@ -56,7 +55,7 @@ function SelectionProperties() {
   if (!selection) {
     return (
       <p className="text-sm leading-relaxed text-muted">
-        Selecione um recurso na árvore para editar as medidas. O sólido é regenerado pelo kernel OpenCascade.
+        Selecione um recurso na história para editar as medidas. O sólido é regenerado pelo kernel OpenCascade.
       </p>
     );
   }
@@ -70,7 +69,7 @@ function SelectionProperties() {
     if (!sketch || !entity) return <p className="text-sm text-muted">Entidade removida.</p>;
     return (
       <div className="flex flex-col gap-3">
-        {selection.kind === "entity" ? <EntityFields sketchId={sketch.id} entity={entity} onChange={(patch) => updateEntity(sketch.id, entity.id, patch)} /> : null}
+        <EntityFields sketchId={sketch.id} entity={entity} onChange={(patch) => updateEntity(sketch.id, entity.id, patch)} />
         {error ? <p className="text-xs text-danger">{error.message}</p> : null}
       </div>
     );
@@ -90,7 +89,7 @@ function SelectionProperties() {
           onCommit={(value) => useEditor.getState().pullFace(feature.id, value, selection.kind === "face" ? selection.normal : undefined)}
         />
       ) : null}
-      {selection.kind === "face" && feature?.type !== "extrude" ? <p className="text-xs text-gold">Face selecionada. Arraste na vertical para puxar se for o topo de uma extrusão.</p> : null}
+      {selection.kind === "face" && feature?.type !== "extrude" ? <p className="text-xs text-gold-dim">Face selecionada. Arraste na vertical para puxar se for o topo de uma extrusão.</p> : null}
       {selection.kind === "edge" ? <EdgeAction anchor={selection.anchor} featureId={selection.featureId} /> : null}
       <FeatureFields feature={feature} onChange={(patch) => updateFeature(feature.id, patch)} />
       {error ? <p className="text-xs text-danger">{error.message}</p> : null}
@@ -156,11 +155,11 @@ function EntityFields({
     <div className="grid grid-cols-2 gap-2">
       <NumberField label="Comprimento" value={length} min={0.1} testId="prop-length" onCommit={(next) => onChange(lineWithLength(entity, next))} />
       <span className="col-span-2 flex flex-wrap gap-1">
-        <button type="button" className="h-8 flex-1 rounded-md border border-line text-xs text-paper" onClick={() => onChange(alignLine(entity, "horizontal"))}>Horizontal</button>
-        <button type="button" className="h-8 flex-1 rounded-md border border-line text-xs text-paper" onClick={() => onChange(alignLine(entity, "vertical"))}>Vertical</button>
+        <button type="button" className="h-8 flex-1 rounded-xl border border-line bg-white text-xs text-ink" onClick={() => onChange(alignLine(entity, "horizontal"))}>Horizontal</button>
+        <button type="button" className="h-8 flex-1 rounded-xl border border-line bg-white text-xs text-ink" onClick={() => onChange(alignLine(entity, "vertical"))}>Vertical</button>
         <button
           type="button"
-          className="h-8 flex-1 rounded-md border border-line text-xs text-paper"
+          className="h-8 flex-1 rounded-xl border border-line bg-white text-xs text-ink"
           onClick={() => {
             const sketch = useEditor.getState().project.features.find((feature) => feature.type === "sketch" && feature.entities.some((item) => item.id === entity.id));
             const previous = sketch?.type === "sketch" ? [...sketch.entities].reverse().find((item) => item.kind === "line" && item.id !== entity.id) : undefined;
@@ -185,10 +184,10 @@ function FeatureFields({ feature, onChange }: { feature: Feature; onChange: (pat
       <div className="flex flex-col gap-2">
         <NumberField label="Distância" value={feature.distance} min={0.01} testId="prop-distance" onCommit={(distance) => onChange({ distance })} />
         <div className="grid grid-cols-2 gap-1">
-          <button type="button" className={`h-8 rounded-md border text-xs ${feature.direction === 1 ? "border-gold text-gold" : "border-line text-muted"}`} onClick={() => onChange({ direction: 1 })}>
+          <button type="button" className={`h-8 rounded-xl border text-xs ${feature.direction === 1 ? "border-gold bg-gold/10 text-gold-dim" : "border-line text-muted"}`} onClick={() => onChange({ direction: 1 })}>
             + Normal
           </button>
-          <button type="button" className={`h-8 rounded-md border text-xs ${feature.direction === -1 ? "border-gold text-gold" : "border-line text-muted"}`} onClick={() => onChange({ direction: -1 })}>
+          <button type="button" className={`h-8 rounded-xl border text-xs ${feature.direction === -1 ? "border-gold bg-gold/10 text-gold-dim" : "border-line text-muted"}`} onClick={() => onChange({ direction: -1 })}>
             − Normal
           </button>
         </div>
@@ -278,8 +277,8 @@ function EdgeAction({ anchor, featureId }: { anchor: [number, number, number]; f
   }
 
   return (
-    <div className="flex flex-col gap-2 rounded-md border border-gold/30 bg-gold/5 p-2">
-      <p className="text-xs text-gold">Borda selecionada. O raio vale só para esta aresta.</p>
+    <div className="flex flex-col gap-2 rounded-2xl border border-gold/25 bg-gold/5 p-2.5">
+      <p className="text-xs text-gold-dim">Borda selecionada. O raio vale só para esta aresta.</p>
       <NumberField label="Raio" value={Number(radius.replace(",", ".")) || 1.5} min={0.1} testId="edge-radius" onCommit={(value) => setRadius(String(value))} />
       <div className="grid grid-cols-2 gap-1">
         <Button type="button" variant="gold" data-testid="round-edge" onClick={() => apply("fillet")}>Arredondar</Button>

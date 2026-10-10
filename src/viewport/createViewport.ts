@@ -80,11 +80,11 @@ export function createViewport(host: HTMLElement, handlers: ViewportHandlers): V
   controls.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.ROTATE, RIGHT: THREE.MOUSE.PAN };
   controls.update();
 
-  scene.add(new THREE.HemisphereLight(0xf7f1e4, 0x1b1a17, 1.15));
-  const key = new THREE.DirectionalLight(0xffffff, 1.7);
+  scene.add(new THREE.HemisphereLight(0xf5f7fa, 0x8a9099, 1.05));
+  const key = new THREE.DirectionalLight(0xffffff, 1.55);
   key.position.set(90, -140, 180);
   scene.add(key);
-  const fill = new THREE.DirectionalLight(0xd9c7a2, 0.55);
+  const fill = new THREE.DirectionalLight(0xd8dde6, 0.6);
   fill.position.set(-120, 90, 40);
   scene.add(fill);
 
@@ -194,7 +194,7 @@ export function createViewport(host: HTMLElement, handlers: ViewportHandlers): V
     const plane = handlers.plane();
     const start = drag.start;
     if (drag.kind === "line") {
-      replaceLines(draftGroup, [{ points: linePoints(plane, start, current), color: 0xf0d78c }]);
+      replaceLines(draftGroup, [{ points: linePoints(plane, start, current), color: 0x2f6fed }]);
       const mid = screenOf(planeToWorldSafe(plane, [(start[0] + current[0]) / 2, (start[1] + current[1]) / 2]));
       const length = Math.hypot(current[0] - start[0], current[1] - start[1]);
       handlers.onLabel(mid ? { text: `${length.toFixed(0)} mm`, x: mid.x, y: mid.y } : null);
@@ -202,12 +202,12 @@ export function createViewport(host: HTMLElement, handlers: ViewportHandlers): V
     }
     if (drag.kind === "circle") {
       const radius = Math.hypot(current[0] - start[0], current[1] - start[1]);
-      replaceLines(draftGroup, [{ points: circlePoints(plane, start, radius), color: 0xf0d78c }]);
+      replaceLines(draftGroup, [{ points: circlePoints(plane, start, radius), color: 0x2f6fed }]);
       const mid = screenOf(planeToWorldSafe(plane, start));
       handlers.onLabel(mid ? { text: `Ø ${ (radius * 2).toFixed(0) } mm`, x: mid.x, y: mid.y } : null);
       return;
     }
-    replaceLines(draftGroup, [{ points: rectPoints(plane, start, current), color: 0xf0d78c }]);
+    replaceLines(draftGroup, [{ points: rectPoints(plane, start, current), color: 0x2f6fed }]);
     const center: [number, number] = [(start[0] + current[0]) / 2, (start[1] + current[1]) / 2];
     const mid = screenOf(planeToWorldSafe(plane, center));
     handlers.onLabel(mid ? { text: `${Math.abs(current[0] - start[0]).toFixed(0)} × ${Math.abs(current[1] - start[1]).toFixed(0)} mm`, x: mid.x, y: mid.y } : null);
@@ -398,7 +398,7 @@ export function createViewport(host: HTMLElement, handlers: ViewportHandlers): V
   function showPullPreview(plane: PlaneId, bounds: ProfileBounds, distance: number) {
     clearGroup(draftGroup);
     const geometry = new THREE.BoxGeometry(1, 1, 1);
-    const material = new THREE.MeshStandardMaterial({ color: 0xe6d3a4, transparent: true, opacity: 0.55, roughness: 0.4, metalness: 0.08 });
+    const material = new THREE.MeshStandardMaterial({ color: 0x9eb6d9, transparent: true, opacity: 0.45, roughness: 0.45, metalness: 0.06 });
     const mesh = new THREE.Mesh(geometry, material);
     const height = Math.max(distance, 0.2);
     if (plane === "XY") {
@@ -418,8 +418,8 @@ export function createViewport(host: HTMLElement, handlers: ViewportHandlers): V
     const plane = handlers.plane();
     const arm = 8;
     replaceLines(draftGroup, [
-      { points: [planeToWorldSafe(plane, [uv[0] - arm, uv[1]]), planeToWorldSafe(plane, [uv[0] + arm, uv[1]])], color: 0xf0d78c },
-      { points: [planeToWorldSafe(plane, [uv[0], uv[1] - arm]), planeToWorldSafe(plane, [uv[0], uv[1] + arm])], color: 0xf0d78c },
+      { points: [planeToWorldSafe(plane, [uv[0] - arm, uv[1]]), planeToWorldSafe(plane, [uv[0] + arm, uv[1]])], color: 0x2f6fed },
+      { points: [planeToWorldSafe(plane, [uv[0], uv[1] - arm]), planeToWorldSafe(plane, [uv[0], uv[1] + arm])], color: 0x2f6fed },
     ]);
   }
 
@@ -584,11 +584,12 @@ export function createViewport(host: HTMLElement, handlers: ViewportHandlers): V
         geometry.setIndex(new THREE.BufferAttribute(body.indices, 1));
         const selected = Boolean(selection && (selection.featureId === body.featureId || body.featureIds.includes(selection.featureId)));
         const material = new THREE.MeshStandardMaterial({
-          color: selected ? 0x9ec3dd : 0xb7bcc3,
+          color: selected ? 0x7aa4d9 : 0x8e949e,
           wireframe: handlers.wireframe(),
-          roughness: 0.42,
-          metalness: 0.12,
-          emissive: selected ? 0x3a2e12 : 0x000000,
+          roughness: 0.48,
+          metalness: 0.08,
+          emissive: selected ? 0x1a3a66 : 0x000000,
+          emissiveIntensity: selected ? 0.18 : 0,
           polygonOffset: true,
           polygonOffsetFactor: 1,
           polygonOffsetUnits: 1,
@@ -601,7 +602,7 @@ export function createViewport(host: HTMLElement, handlers: ViewportHandlers): V
         if (body.edgePositions.length > 0) {
           const edges = new THREE.BufferGeometry();
           edges.setAttribute("position", new THREE.BufferAttribute(body.edgePositions, 3));
-          group.add(new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: selected ? 0xf0d78c : 0x7a756c })));
+          group.add(new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: selected ? 0x2f6fed : 0x5c6370 })));
         }
 
         if (selection?.kind === "face" && selection.featureId === body.featureId) {
@@ -612,9 +613,10 @@ export function createViewport(host: HTMLElement, handlers: ViewportHandlers): V
             face.setAttribute("normal", new THREE.BufferAttribute(body.normals, 3));
             face.setIndex(new THREE.BufferAttribute(body.indices.slice(faceGroup.start, faceGroup.start + faceGroup.count), 1));
             group.add(new THREE.Mesh(face, new THREE.MeshStandardMaterial({
-              color: 0xf0d78c,
-              emissive: 0x8a6d22,
-              roughness: 0.3,
+              color: 0x4b84f7,
+              emissive: 0x1e4fbf,
+              emissiveIntensity: 0.25,
+              roughness: 0.35,
               metalness: 0.05,
               polygonOffset: true,
               polygonOffsetFactor: -2,
@@ -632,14 +634,14 @@ export function createViewport(host: HTMLElement, handlers: ViewportHandlers): V
           if (points.length > 0) {
             const geometry = new THREE.BufferGeometry();
             geometry.setAttribute("position", new THREE.Float32BufferAttribute(points, 3));
-            group.add(new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({ color: 0xfff1b8 })));
+            group.add(new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({ color: 0x4b84f7 })));
           }
         }
         bodyGroup.add(group);
       }
     },
     setSketches(segments) {
-      replaceLines(sketchGroup, segments.map((segment) => ({ points: segment.points, color: segment.selected ? 0xfff4cc : 0xd4af37 })));
+      replaceLines(sketchGroup, segments.map((segment) => ({ points: segment.points, color: segment.selected ? 0x4b84f7 : 0x2f6fed })));
     },
     setPlane(plane, showPlanes) {
       planeGroup.visible = showPlanes;
@@ -648,7 +650,7 @@ export function createViewport(host: HTMLElement, handlers: ViewportHandlers): V
         const names: PlaneId[] = ["XY", "XZ", "YZ"];
         const activePlane = names[index] === plane;
         material.opacity = activePlane ? 0.16 : 0.05;
-        material.color.set(activePlane ? 0xd4af37 : 0x8d897f);
+        material.color.set(activePlane ? 0x2f6fed : 0x9aa1ab);
       });
     },
     setView(view) {

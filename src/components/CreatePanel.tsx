@@ -169,7 +169,7 @@ function ExtrudeForm() {
           data-testid="input-sketch"
           value={sketchId}
           onChange={(event) => setSketchId(event.target.value)}
-          className="h-9 rounded-md border border-line bg-ink px-2 font-sans text-sm normal-case tracking-normal text-paper outline-none focus:border-gold"
+          className="h-9 rounded-xl border border-line bg-white px-2 font-sans text-sm normal-case tracking-normal text-ink outline-none focus:border-gold"
         >
           {sketches.length === 0 ? <option value="">Nenhum esboço</option> : null}
           {sketches.map((sketch) => (
@@ -248,7 +248,7 @@ function HoleForm() {
         <Field label="Centro X" value={x} onChange={setX} testId="input-hole-x" />
         <Field label="Centro Y" value={y} onChange={setY} testId="input-hole-y" />
       </div>
-      <label className="flex items-center gap-2 text-sm text-paper">
+      <label className="flex items-center gap-2 text-sm text-ink">
         <input data-testid="hole-through" type="checkbox" checked={through} onChange={(event) => setThrough(event.target.checked)} />
         Passante
       </label>
@@ -684,7 +684,7 @@ function ShellForm() {
     >
       <p className="text-xs leading-relaxed text-muted">Escava o sólido e deixa uma parede. Com o topo aberto vira um vaso ou uma cuba.</p>
       <Field label="Espessura" value={thickness} onChange={setThickness} testId="input-shell-thickness" />
-      <label className="flex items-center gap-2 text-sm text-paper">
+      <label className="flex items-center gap-2 text-sm text-ink">
         <input data-testid="shell-open" type="checkbox" checked={openTop} onChange={(event) => setOpenTop(event.target.checked)} />
         Abrir a face de cima
       </label>
@@ -757,7 +757,7 @@ function TextForm() {
       <p className="text-xs leading-relaxed text-muted">Clique e arraste na placa para escolher o centro. Gravar corta a face de cima. Relevo acrescenta.</p>
       <label className="flex flex-col gap-1 text-[10px] uppercase tracking-[0.16em] text-muted">
         Texto
-        <input data-testid="input-text" value={text} onChange={(event) => setText(event.target.value)} className="h-9 rounded-md border border-line bg-ink px-2 font-sans text-sm normal-case tracking-normal text-paper outline-none focus:border-gold" />
+        <input data-testid="input-text" value={text} onChange={(event) => setText(event.target.value)} className="h-9 rounded-xl border border-line bg-white px-2 font-sans text-sm normal-case tracking-normal text-ink outline-none focus:border-gold" />
       </label>
       <div className="grid grid-cols-2 gap-2">
         <Field label="Altura" value={size} onChange={setSize} />
@@ -781,7 +781,7 @@ function Toggle({ active, onClick, label }: { active: boolean; onClick: () => vo
     <button
       type="button"
       onClick={onClick}
-      className={`h-8 rounded-md border text-xs ${active ? "border-gold bg-gold/15 text-gold-bright" : "border-line text-muted"}`}
+      className={`h-8 rounded-xl border text-xs ${active ? "border-gold bg-gold/10 text-gold-dim" : "border-line text-muted"}`}
     >
       {label}
     </button>

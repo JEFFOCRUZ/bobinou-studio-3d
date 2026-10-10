@@ -94,7 +94,7 @@ export function LibraryDialog() {
         {projects.map((project) => (
           <li key={project.id} data-testid="library-item" className="flex items-center gap-3 rounded-lg border border-line px-3 py-2">
             <div className="min-w-0 flex-1">
-              <p className="truncate text-sm text-paper">{project.name}</p>
+              <p className="truncate text-sm text-ink">{project.name}</p>
               <p className="text-[11px] text-muted">{formatDate(project.updatedAt)} · {project.features.length} recursos</p>
             </div>
             <Button size="sm" variant="gold" data-testid="library-open" onClick={() => choose(project)}>

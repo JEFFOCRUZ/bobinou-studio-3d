@@ -124,7 +124,7 @@ export const useEditor = create<EditorState>((set, get) => ({
   libraryOpen: false,
   modelsOpen: false,
   accountOpen: false,
-  panelOpen: false,
+  panelOpen: true,
   confirm: null,
   setTool: (tool) => set({ tool, panelOpen: tool === "select" ? get().panelOpen : true }),
   toggleWireframe: () => set((state) => ({ wireframe: !state.wireframe })),

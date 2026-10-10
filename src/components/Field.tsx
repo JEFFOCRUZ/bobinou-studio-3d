@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { formatMm, parseMm } from "../lib/format";
 
+const inputClass =
+  "h-9 w-full rounded-xl border border-line bg-white px-2 pr-10 font-mono text-sm text-ink outline-none focus:border-gold";
+
 export function Field({
   label,
   value,
@@ -18,7 +21,7 @@ export function Field({
 }) {
   return (
     <label className="flex flex-col gap-1">
-      <span className="text-[10px] uppercase tracking-[0.16em] text-muted">{label}</span>
+      <span className="text-[10px] uppercase tracking-[0.14em] text-muted">{label}</span>
       <span className="relative">
         <input
           data-testid={testId}
@@ -26,7 +29,7 @@ export function Field({
           value={value}
           inputMode={type === "text" ? "decimal" : undefined}
           onChange={(event) => onChange(event.target.value)}
-          className="h-9 w-full rounded-md border border-line bg-ink px-2 pr-10 font-mono text-sm text-paper outline-none focus:border-gold"
+          className={inputClass}
         />
         {suffix ? <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[10px] text-muted">{suffix}</span> : null}
       </span>
@@ -67,7 +70,7 @@ export function NumberField({
 
   return (
     <label className="flex flex-col gap-1">
-      <span className="text-[10px] uppercase tracking-[0.16em] text-muted">{label}</span>
+      <span className="text-[10px] uppercase tracking-[0.14em] text-muted">{label}</span>
       <span className="relative">
         <input
           data-testid={testId}
@@ -84,7 +87,7 @@ export function NumberField({
           onKeyDown={(event) => {
             if (event.key === "Enter") event.currentTarget.blur();
           }}
-          className="h-9 w-full rounded-md border border-line bg-ink px-2 pr-10 font-mono text-sm text-paper outline-none focus:border-gold"
+          className={inputClass}
         />
         {suffix ? <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[10px] text-muted">{suffix}</span> : null}
       </span>

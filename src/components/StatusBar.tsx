@@ -26,37 +26,31 @@ export function StatusBar() {
       : kernel.phase === "error"
         ? "Kernel indisponível"
         : kernel.busy
-          ? "Recalculando sólido"
-          : "Kernel pronto";
+          ? "Recalculando"
+          : "Pronto";
 
   return (
-    <footer className="flex h-9 shrink-0 items-center gap-3 border-t border-line bg-panel px-3 font-mono text-[11px] text-muted">
+    <footer className="flex h-8 items-center gap-3 border-t border-black/5 bg-white/75 px-3 font-mono text-[11px] text-muted backdrop-blur-md">
       <span data-testid="status-kernel" className="inline-flex items-center gap-1.5">
         {kernel.busy || kernel.phase === "loading" ? (
           <LoaderCircle className="size-3 animate-spin text-gold" />
         ) : (
-          <span className={kernelOk ? "size-1.5 rounded-full bg-[#6bbf7a]" : "size-1.5 rounded-full bg-danger"} />
+          <span className={kernelOk ? "size-1.5 rounded-full bg-[#34c759]" : "size-1.5 rounded-full bg-danger"} />
         )}
         <span className={kernel.phase === "error" ? "text-danger" : undefined}>{kernelLabel}</span>
       </span>
-      <Separator />
-      <span title="Unidade do modelo">mm</span>
-      <span title="Plano de esboço ativo" className="text-paper/80">
-        {plane}
-      </span>
-      <Separator />
-      <span data-testid="status-bbox" title="Caixa delimitadora">
-        {size ? `${formatFixed(size[0])} × ${formatFixed(size[1])} × ${formatFixed(size[2])}` : "Sem sólido"}
-      </span>
-      <span data-testid="status-volume" title="Volume B-Rep">
-        {model && model.bodies.length > 0 ? `${formatFixed(model.volume, 2)} mm³` : "—"}
-      </span>
+      <span className="h-3 w-px bg-line" aria-hidden />
+      <span>mm</span>
+      <span className="text-ink/70">{plane}</span>
+      <span className="h-3 w-px bg-line" aria-hidden />
+      <span data-testid="status-bbox">{size ? `${formatFixed(size[0])} × ${formatFixed(size[1])} × ${formatFixed(size[2])}` : "Sem sólido"}</span>
+      <span data-testid="status-volume">{model && model.bodies.length > 0 ? `${formatFixed(model.volume, 2)} mm³` : "—"}</span>
       <button type="button" data-testid="print-check" className="hover:text-gold" onClick={() => setPrintOpen(true)}>
         Impressão
       </button>
       {dirty ? <span className="text-gold">• alterado</span> : null}
       <span className="ml-auto min-w-0 truncate text-right">
-        <span className="text-paper/85">{toolMeta?.label ?? tool}</span>
+        <span className="text-ink/80">{toolMeta?.label ?? tool}</span>
         {toolMeta?.shortcut ? <span className="ml-1.5 text-muted">[{toolMeta.shortcut}]</span> : null}
         <span className="mx-2 text-line">|</span>
         <span>{selection ? selectionLabel(selection.kind) : "Nada selecionado"}</span>
@@ -64,7 +58,7 @@ export function StatusBar() {
       <Modal open={printOpen} onOpenChange={setPrintOpen} title="Preparar para impressão" testId="print-report">
         <ul className="flex flex-col gap-2 text-sm">
           {notes.map((note) => (
-            <li key={note.message} className={note.level === "warn" ? "text-danger" : "text-paper"}>
+            <li key={note.message} className={note.level === "warn" ? "text-danger" : "text-ink"}>
               {note.message}
             </li>
           ))}
@@ -72,10 +66,6 @@ export function StatusBar() {
       </Modal>
     </footer>
   );
-}
-
-function Separator() {
-  return <span className="h-3 w-px bg-line" aria-hidden />;
 }
 
 function selectionLabel(kind: string): string {

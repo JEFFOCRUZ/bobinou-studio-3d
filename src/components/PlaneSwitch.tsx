@@ -14,7 +14,7 @@ export function PlaneSwitch({ value, onChange }: { value: PlaneId; onChange: (pl
           onClick={() => onChange(plane)}
           className={cn(
             "h-8 rounded-md border text-xs tracking-wide",
-            value === plane ? "border-gold bg-gold/15 text-gold-bright" : "border-line text-muted hover:text-paper",
+            value === plane ? "border-gold bg-gold/10 text-gold-dim" : "border-line text-muted hover:text-ink",
           )}
         >
           {plane}

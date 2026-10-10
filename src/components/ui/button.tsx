@@ -4,14 +4,14 @@ import type { ButtonHTMLAttributes } from "react";
 import { cn } from "../../lib/cn";
 
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition disabled:pointer-events-none disabled:opacity-40 outline-none focus-visible:ring-2 focus-visible:ring-gold/70",
+  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl text-sm font-medium transition disabled:pointer-events-none disabled:opacity-40 outline-none focus-visible:ring-2 focus-visible:ring-gold/50",
   {
     variants: {
       variant: {
-        gold: "bg-gold text-ink hover:bg-gold-bright",
-        ghost: "bg-transparent text-paper hover:bg-white/5",
-        line: "border border-line bg-elevated text-paper hover:border-gold/60",
-        danger: "border border-danger/40 text-danger hover:bg-danger/10",
+        gold: "bg-gold text-white hover:bg-gold-bright shadow-sm",
+        ghost: "bg-transparent text-ink hover:bg-black/[0.04]",
+        line: "border border-line bg-white text-ink hover:border-gold/40 hover:bg-elevated",
+        danger: "border border-danger/30 text-danger hover:bg-danger/10",
       },
       size: {
         sm: "h-8 px-2.5 text-xs",

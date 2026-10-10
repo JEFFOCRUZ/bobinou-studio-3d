@@ -111,101 +111,109 @@ export function Viewport() {
   const contextHint = contextMessage(tool, plane);
 
   return (
-    <div className="relative min-h-0 min-w-0 flex-1 bg-[#dfe3e8]" data-testid="viewport">
+    <div className="absolute inset-0 bg-[#eef0f3]" data-testid="viewport">
       <div ref={hostRef} className="absolute inset-0" />
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_42%,rgba(15,18,24,0.42))]" />
 
       {label ? (
         <div
-          className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-9 rounded border border-gold/45 bg-ink/92 px-2.5 py-1 font-mono text-xs text-gold-bright shadow-lg"
+          className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-9 rounded-xl border border-line bg-white/95 px-2.5 py-1 font-mono text-xs text-ink shadow-lg"
           style={{ left: label.x, top: label.y }}
         >
           {label.text}
         </div>
       ) : null}
 
-      <div className="absolute left-3 top-3 z-10 flex max-w-[min(100%-1.5rem,22rem)] flex-col gap-2">
-        {contextHint ? (
-          <div className="rounded-lg border border-line/80 bg-ink/88 px-3 py-2 text-xs leading-relaxed text-paper shadow-lg backdrop-blur-md">
-            <div className="mb-0.5 text-[10px] font-medium uppercase tracking-[0.14em] text-gold">Comando</div>
+      {contextHint ? (
+        <div className="absolute left-1/2 top-3 z-10 w-[min(100%-2rem,22rem)] -translate-x-1/2 max-md:left-3 max-md:translate-x-0">
+          <div className="rounded-2xl glass-panel px-3 py-2 text-xs leading-relaxed text-ink">
+            <div className="mb-0.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-gold">Comando</div>
             {contextHint}
           </div>
-        ) : (
-          <div className="flex flex-wrap gap-1">
-            <ViewButton
-              testId="start-sketch"
-              label="Novo esboço"
-              title="Abrir esboço (R)"
-              onClick={() => {
-                useEditor.getState().setTool("rectangle");
-                useEditor.getState().flash("Esboço aberto. Arraste na grade ou preencha as medidas.");
-              }}
-            />
-            <ViewButton testId="start-text" label="Texto" title="Texto (T)" onClick={() => useEditor.getState().setTool("text")} />
-            <ViewButton testId="start-edge" label="Bordas" title="Arredondar aresta (F)" onClick={() => useEditor.getState().setTool("fillet")} />
-            <ViewButton testId="open-models-viewport" label="Modelos" title="Biblioteca de modelos para personalizar" onClick={() => useEditor.getState().setModelsOpen(true)} />
-            <ViewButton testId="template-keychain" label="Chaveiro" onClick={() => void useEditor.getState().applyTemplate("keychain")} />
-            <ViewButton testId="template-frame" label="Quadro" onClick={() => void useEditor.getState().applyTemplate("frame")} />
-          </div>
-        )}
+        </div>
+      ) : null}
+
+      <div className="absolute right-[320px] top-3 z-10 flex flex-col items-end gap-2 max-md:right-3">
+        <div className="flex flex-col gap-0.5 rounded-2xl glass-panel p-1">
+          <ViewButton testId="view-iso" label="Iso" title="Vista isométrica" onClick={() => apiRef.current?.setView("iso")} />
+          <ViewButton testId="view-front" label="Frente" title="Vista frontal" onClick={() => apiRef.current?.setView("front")} />
+          <ViewButton testId="view-top" label="Topo" title="Vista superior" onClick={() => apiRef.current?.setView("top")} />
+          <ViewButton testId="view-right" label="Lateral" title="Vista lateral" onClick={() => apiRef.current?.setView("right")} />
+        </div>
+        <div className="flex flex-col gap-0.5 rounded-2xl glass-panel p-1">
+          <ViewButton testId="view-fit" label="Ajustar" title="Enquadrar" onClick={() => apiRef.current?.fit(model?.bbox ?? null)} />
+          <ViewButton testId="view-wire" label={wireframe ? "Sólido" : "Sombreado"} title="Alternar aramado" onClick={() => useEditor.getState().toggleWireframe()} />
+          <ViewButton
+            testId="view-ortho"
+            label={ortho ? "Persp." : "Ortho"}
+            title="Alternar projeção"
+            onClick={() => {
+              const next = !ortho;
+              setOrtho(next);
+              apiRef.current?.setOrtho(next);
+            }}
+          />
+          <ViewButton
+            testId="open-models-viewport"
+            label="Modelos"
+            title="Biblioteca de modelos"
+            onClick={() => useEditor.getState().setModelsOpen(true)}
+          />
+        </div>
+        <div className="rounded-2xl glass-panel px-2.5 py-1.5 text-[10px] uppercase tracking-[0.12em] text-muted">
+          1 mm · <span className="text-ink">{plane}</span>
+        </div>
       </div>
 
-      <div className="absolute bottom-3 left-3 z-10 flex flex-wrap items-center gap-1 rounded-lg border border-line/70 bg-ink/82 p-1 shadow-lg backdrop-blur-md">
-        <ViewButton testId="view-front" label="Frente" title="Vista frontal" onClick={() => apiRef.current?.setView("front")} />
-        <ViewButton testId="view-top" label="Topo" title="Vista superior" onClick={() => apiRef.current?.setView("top")} />
-        <ViewButton testId="view-right" label="Lateral" title="Vista lateral" onClick={() => apiRef.current?.setView("right")} />
-        <ViewButton testId="view-iso" label="Iso" title="Vista isométrica" onClick={() => apiRef.current?.setView("iso")} />
-        <span className="mx-0.5 h-4 w-px bg-line" aria-hidden />
-        <ViewButton testId="view-fit" label="Ajustar" title="Enquadrar modelo (F se não estiver em ferramenta)" onClick={() => apiRef.current?.fit(model?.bbox ?? null)} />
-        <ViewButton testId="view-wire" label={wireframe ? "Sólido" : "Aramado"} title="Alternar aramado" onClick={() => useEditor.getState().toggleWireframe()} />
-        <ViewButton
-          testId="view-ortho"
-          label={ortho ? "Perspectiva" : "Ortográfica"}
-          title="Alternar projeção"
-          onClick={() => {
-            const next = !ortho;
-            setOrtho(next);
-            apiRef.current?.setOrtho(next);
-          }}
-        />
-      </div>
-
-      <div className="pointer-events-none absolute bottom-3 right-3 z-10 hidden rounded-lg border border-line/70 bg-ink/82 px-2.5 py-1.5 text-[10px] uppercase tracking-[0.14em] text-muted shadow-lg backdrop-blur-md sm:block">
-        Plano <span className="ml-1 text-paper">{plane}</span>
-      </div>
+      {!contextHint ? (
+        <div className="absolute bottom-12 left-[428px] z-10 flex flex-wrap items-center gap-0.5 rounded-2xl glass-panel p-1 max-md:left-3">
+          <ViewButton
+            testId="start-sketch"
+            label="Novo esboço"
+            title="Abrir esboço (R)"
+            onClick={() => {
+              useEditor.getState().setTool("rectangle");
+              useEditor.getState().flash("Esboço aberto. Arraste na grade ou preencha as medidas.");
+            }}
+          />
+          <ViewButton testId="start-text" label="Texto" title="Texto (T)" onClick={() => useEditor.getState().setTool("text")} />
+          <ViewButton testId="start-edge" label="Bordas" title="Arredondar aresta (F)" onClick={() => useEditor.getState().setTool("fillet")} />
+          <ViewButton testId="template-keychain" label="Chaveiro" onClick={() => void useEditor.getState().applyTemplate("keychain")} />
+          <ViewButton testId="template-frame" label="Quadro" onClick={() => void useEditor.getState().applyTemplate("frame")} />
+        </div>
+      ) : null}
 
       {kernel.phase === "ready" && (model?.bodies.length ?? 0) === 0 && !isDrawing(tool) && tool === "select" ? (
         <div className="pointer-events-none absolute left-1/2 top-1/2 w-[min(100%-2rem,26rem)] -translate-x-1/2 -translate-y-1/2 text-center">
-          <div className="rounded-xl border border-line/60 bg-ink/55 px-5 py-4 shadow-xl backdrop-blur-sm">
-            <p className="text-sm font-medium text-paper">Espaço de modelagem</p>
+          <div className="rounded-2xl glass-panel px-5 py-4">
+            <p className="text-sm font-medium text-ink">Espaço de modelagem</p>
             <p className="mt-1.5 text-xs leading-relaxed text-muted">
-              Abra <span className="text-gold-bright">Modelos</span> para um letreiro, chaveiro ou placa já parametrizados,
-              ou pressione <kbd className="rounded border border-line px-1 font-mono text-[10px] text-paper">R</kbd> e extruda com{" "}
-              <kbd className="rounded border border-line px-1 font-mono text-[10px] text-paper">E</kbd>.
+              Abra <span className="font-medium text-gold">Modelos</span> ou pressione{" "}
+              <kbd className="rounded border border-line bg-white px-1 font-mono text-[10px]">R</kbd> e extruda com{" "}
+              <kbd className="rounded border border-line bg-white px-1 font-mono text-[10px]">E</kbd>.
             </p>
           </div>
         </div>
       ) : null}
 
       {kernel.busy && kernel.phase === "ready" ? (
-        <div className="absolute left-1/2 top-3 z-20 flex -translate-x-1/2 items-center gap-2 rounded-full border border-gold/30 bg-ink/90 px-3 py-1 text-xs text-gold-bright shadow-lg">
+        <div className="absolute left-1/2 top-3 z-20 flex -translate-x-1/2 items-center gap-2 rounded-full glass-panel px-3 py-1 text-xs text-gold-dim">
           <LoaderCircle className="size-3.5 animate-spin" />
           Recalculando B-Rep…
         </div>
       ) : null}
 
       {kernel.phase === "loading" ? (
-        <div className="absolute inset-0 z-20 grid place-items-center bg-[#dfe3e8]/85 backdrop-blur-[2px]">
+        <div className="absolute inset-0 z-20 grid place-items-center bg-[#eef0f3]/90 backdrop-blur-[2px]">
           <div className="text-center">
             <LoaderCircle className="mx-auto size-6 animate-spin text-gold" />
-            <p className="mt-3 text-sm text-ink/90">Carregando o kernel OpenCascade</p>
-            <p className="mt-1 text-xs text-ink/55">O modelo B-Rep é calculado em WebAssembly, fora da malha visual.</p>
+            <p className="mt-3 text-sm text-ink">Carregando o kernel OpenCascade</p>
+            <p className="mt-1 text-xs text-muted">O modelo B-Rep é calculado em WebAssembly.</p>
           </div>
         </div>
       ) : null}
 
       {kernel.phase === "error" ? (
-        <div className="absolute inset-x-3 top-3 z-20 rounded-lg border border-danger/40 bg-ink/92 px-3 py-2 text-sm text-danger shadow-lg">
+        <div className="absolute inset-x-3 top-3 z-20 rounded-2xl border border-danger/30 bg-white/95 px-3 py-2 text-sm text-danger shadow-lg">
           {kernel.message || "O kernel geométrico não iniciou."}
           <p className="mt-1 text-xs text-muted">{toolHint("select")}</p>
         </div>
@@ -232,8 +240,8 @@ function ViewButton({
       title={title ?? label}
       onClick={onClick}
       className={cn(
-        "h-7 rounded-md border border-transparent px-2 text-[11px] text-paper transition-colors",
-        "hover:border-gold/40 hover:bg-gold/10 hover:text-gold-bright",
+        "h-7 rounded-xl border border-transparent px-2.5 text-[11px] text-ink transition-colors",
+        "hover:bg-gold/10 hover:text-gold-dim",
       )}
     >
       {label}

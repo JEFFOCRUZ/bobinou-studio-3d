@@ -144,40 +144,64 @@ export default function App() {
   }
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden bg-ink text-paper">
+    <div className="relative flex h-dvh flex-col overflow-hidden bg-[#eceef2] text-ink">
       {kernelBusy ? (
-        <div className="h-0.5 shrink-0 overflow-hidden bg-line">
+        <div className="absolute inset-x-0 top-0 z-50 h-0.5 overflow-hidden">
           <div className="progress-bar h-full w-1/3 bg-gold" />
         </div>
-      ) : (
-        <div className="h-0.5 shrink-0 bg-transparent" />
-      )}
+      ) : null}
+
       <TopBar onExportStl={() => void exportStl()} onExportStep={() => void exportStep()} />
-      <div className="relative flex min-h-0 flex-1">
-        <div className="hidden md:block">
-          <ToolRail />
-        </div>
+
+      <div className="relative min-h-0 flex-1">
         <Viewport />
-        <aside
-          className={cn(
-            "absolute inset-y-0 right-0 z-30 w-[min(100%,352px)] flex-col border-l border-line bg-panel/96 backdrop-blur-md md:static md:z-auto md:flex md:shrink-0",
-            panelOpen ? "flex" : "max-md:hidden",
-          )}
-        >
-          <Inspector />
-          <ObjectTree />
-        </aside>
+
+        <div className="pointer-events-none absolute inset-0 z-20 hidden md:block">
+          <aside className="pointer-events-auto absolute bottom-12 left-3 top-3 flex w-[200px] flex-col overflow-hidden rounded-2xl glass-panel">
+            <ObjectTree variant="groups" />
+          </aside>
+
+          <div className="pointer-events-auto absolute bottom-12 left-[220px] top-3 flex w-[196px] flex-col">
+            <ToolRail />
+          </div>
+
+          <aside
+            className={cn(
+              "pointer-events-auto absolute bottom-12 right-3 top-3 flex w-[300px] flex-col overflow-hidden rounded-2xl glass-panel",
+              panelOpen ? "flex" : "hidden",
+            )}
+          >
+            <Inspector />
+            <ObjectTree variant="history" />
+          </aside>
+        </div>
+
+        <div className="md:hidden">
+          <div className="absolute inset-x-0 bottom-8 z-20 px-2">
+            <ToolRail horizontal />
+          </div>
+          <aside
+            className={cn(
+              "absolute inset-y-2 right-2 z-30 flex w-[min(100%-1rem,300px)] flex-col overflow-hidden rounded-2xl glass-panel",
+              panelOpen ? "flex" : "hidden",
+            )}
+          >
+            <Inspector />
+            <ObjectTree variant="history" />
+          </aside>
+        </div>
+
+        <div className="absolute inset-x-0 bottom-0 z-20">
+          <StatusBar />
+        </div>
       </div>
-      <div className="md:hidden">
-        <ToolRail horizontal />
-      </div>
-      <StatusBar />
+
       <LibraryDialog />
       <ModelsDialog />
       <AccountDialog />
       <ExportDialog report={report} onClose={() => setReport(null)} />
       <Modal open={confirm !== null} onOpenChange={(open) => { if (!open) clearConfirm(); }} title="Alterações não salvas" testId="confirm-dialog">
-        <p className="text-sm text-paper">{confirm?.title}</p>
+        <p className="text-sm text-ink">{confirm?.title}</p>
         <div className="mt-4 flex justify-end gap-2">
           <Button variant="ghost" onClick={clearConfirm}>Cancelar</Button>
           <Button
@@ -197,12 +221,12 @@ export default function App() {
         <div
           data-testid="toast"
           className={cn(
-            "toast-enter fixed bottom-12 left-1/2 z-40 max-w-md -translate-x-1/2 rounded-lg border px-3.5 py-2.5 text-sm shadow-2xl backdrop-blur-md",
+            "toast-enter fixed bottom-14 left-1/2 z-40 max-w-md -translate-x-1/2 rounded-2xl border px-3.5 py-2.5 text-sm shadow-xl backdrop-blur-md",
             toast.tone === "error"
-              ? "border-danger/50 bg-ink/95 text-danger"
+              ? "border-danger/40 bg-white/95 text-danger"
               : toast.tone === "ok"
-                ? "border-gold/45 bg-ink/95 text-gold-bright"
-                : "border-line bg-ink/95 text-paper",
+                ? "border-gold/30 bg-white/95 text-gold-dim"
+                : "border-line bg-white/95 text-ink",
           )}
         >
           {toast.message}

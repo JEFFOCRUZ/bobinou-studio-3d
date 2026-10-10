@@ -3,16 +3,18 @@
 @theme {
   --font-sans: "Manrope", "Segoe UI", sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
-  --color-ink: #12141a;
-  --color-panel: #1a1d24;
-  --color-elevated: #242830;
-  --color-line: #363a45;
-  --color-gold: #c9a227;
-  --color-gold-bright: #edd078;
-  --color-gold-dim: #7a6422;
-  --color-paper: #f2efe8;
-  --color-muted: #9a978e;
-  --color-danger: #e06a5a;
+  --color-ink: #1a1d24;
+  --color-panel: #ffffff;
+  --color-elevated: #f3f4f6;
+  --color-line: #e2e5eb;
+  --color-gold: #2f6fed;
+  --color-gold-bright: #4b84f7;
+  --color-gold-dim: #1e4fbf;
+  --color-paper: #1a1d24;
+  --color-muted: #6b7280;
+  --color-danger: #dc5a4a;
+  --color-glass: rgba(255, 255, 255, 0.82);
+  --shadow-float: 0 8px 28px rgba(24, 28, 40, 0.1), 0 1px 2px rgba(24, 28, 40, 0.04);
 }
 
 html,
@@ -20,8 +22,8 @@ body,
 #root {
   height: 100%;
   margin: 0;
-  background: #12141a;
-  color: #f2efe8;
+  background: #eceef2;
+  color: #1a1d24;
 }
 
 body {
@@ -45,13 +47,13 @@ canvas {
 }
 
 ::selection {
-  background: color-mix(in oklab, var(--color-gold) 45%, transparent);
-  color: var(--color-paper);
+  background: color-mix(in oklab, var(--color-gold) 35%, transparent);
+  color: var(--color-ink);
 }
 
 .scrollbar-thin {
   scrollbar-width: thin;
-  scrollbar-color: #3a3d46 transparent;
+  scrollbar-color: #c5cad3 transparent;
 }
 
 .scrollbar-thin::-webkit-scrollbar {
@@ -59,8 +61,16 @@ canvas {
 }
 
 .scrollbar-thin::-webkit-scrollbar-thumb {
-  background: #3a3d46;
+  background: #c5cad3;
   border-radius: 999px;
+}
+
+.glass-panel {
+  background: var(--color-glass);
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  box-shadow: var(--shadow-float);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
 }
 
 .toast-enter {

@@ -66,8 +66,8 @@ export function ModelsDialog() {
                       onClick={() => choose(item.id)}
                       className={
                         selected === item.id
-                          ? "rounded-md border border-gold/40 bg-gold/15 px-2.5 py-2 text-left text-sm text-gold-bright"
-                          : "rounded-md border border-transparent px-2.5 py-2 text-left text-sm text-paper hover:bg-white/5"
+                          ? "rounded-xl border border-gold/30 bg-gold/10 px-2.5 py-2 text-left text-sm text-gold-dim"
+                          : "rounded-xl border border-transparent px-2.5 py-2 text-left text-sm text-ink hover:bg-black/[0.04]"
                       }
                     >
                       {item.name}
@@ -80,8 +80,8 @@ export function ModelsDialog() {
         </aside>
 
         <div className="flex min-w-0 flex-col gap-3">
-          <div className="rounded-lg border border-line bg-ink/40 p-3">
-            <h3 className="text-sm font-semibold text-paper">{info.name}</h3>
+          <div className="rounded-2xl border border-line bg-elevated/80 p-3">
+            <h3 className="text-sm font-semibold text-ink">{info.name}</h3>
             <p className="mt-1 text-xs leading-relaxed text-muted">{info.blurb}</p>
           </div>
 
@@ -96,7 +96,7 @@ export function ModelsDialog() {
                       value={String(params.text ?? "")}
                       maxLength={field.maxLength}
                       onChange={(event) => setParams((prev) => ({ ...prev, text: event.target.value }))}
-                      className="h-9 rounded-md border border-line bg-ink px-2 text-sm text-paper outline-none focus:border-gold"
+                      className="h-9 rounded-xl border border-line bg-white px-2 text-sm text-ink outline-none focus:border-gold"
                     />
                   </label>
                 );
@@ -114,7 +114,7 @@ export function ModelsDialog() {
                       step={field.step ?? 1}
                       value={typeof value === "number" ? value : ""}
                       onChange={(event) => setNumber(field.key, event.target.value)}
-                      className="h-9 w-full rounded-md border border-line bg-ink px-2 pr-8 font-mono text-sm text-paper outline-none focus:border-gold"
+                      className="h-9 w-full rounded-xl border border-line bg-white px-2 pr-8 font-mono text-sm text-ink outline-none focus:border-gold"
                     />
                     <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[10px] text-muted">{field.suffix ?? "mm"}</span>
                   </span>
