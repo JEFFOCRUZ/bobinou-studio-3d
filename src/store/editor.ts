@@ -16,7 +16,9 @@ type SketchDraft =
   | { kind: "rectangle"; centerX: number; centerY: number; width: number; height: number }
   | { kind: "circle"; cx: number; cy: number; radius: number }
   | { kind: "line"; x1: number; y1: number; x2: number; y2: number }
-  | { kind: "polygon"; cx: number; cy: number; radius: number; sides: number };
+  | { kind: "polygon"; cx: number; cy: number; radius: number; sides: number }
+  | { kind: "ellipse"; cx: number; cy: number; major: number; minor: number }
+  | { kind: "arc"; cx: number; cy: number; radius: number; startAngle: number; endAngle: number };
 
 type EditorState = {
   project: ProjectFile;

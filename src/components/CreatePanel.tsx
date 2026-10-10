@@ -24,6 +24,9 @@ export function CreatePanel({ tool }: { tool: Tool }) {
   if (tool === "pattern") return <PatternForm />;
   if (tool === "circular") return <CircularForm />;
   if (tool === "polygon") return <PolygonForm />;
+  if (tool === "ellipse") return <EllipseForm />;
+  if (tool === "arc") return <ArcForm />;
+  if (tool === "loft") return <LoftForm />;
   if (tool === "text") return <TextForm />;
   return null;
 }
@@ -500,6 +503,80 @@ function CircularForm() {
         {(["X", "Y", "Z"] as const).map((item) => <Toggle key={item} active={axis === item} onClick={() => setAxis(item)} label={item} />)}
       </div>
       <Button type="submit" variant="gold" disabled={!targetId} data-testid="create-feature">Repetir em volta</Button>
+    </form>
+  );
+}
+
+function EllipseForm() {
+  const plane = useEditor((state) => state.plane);
+  const addSketchEntity = useEditor((state) => state.addSketchEntity);
+  const [major, setMajor] = useState("30");
+  const [minor, setMinor] = useState("16");
+  return (
+    <form className="flex flex-col gap-3" onSubmit={(event) => {
+      event.preventDefault();
+      const a = parseMm(major);
+      const b = parseMm(minor);
+      if (a == null || b == null || a <= 0 || b <= 0) return;
+      addSketchEntity(plane, { kind: "ellipse", cx: 0, cy: 0, major: a / 2, minor: b / 2 });
+    }}>
+      <p className="text-xs text-muted">Elipse no plano {plane}. Os valores são os diâmetros maior e menor.</p>
+      <div className="grid grid-cols-2 gap-2">
+        <Field label="Maior" value={major} onChange={setMajor} />
+        <Field label="Menor" value={minor} onChange={setMinor} />
+      </div>
+      <Button type="submit" variant="gold" data-testid="create-feature">Criar elipse</Button>
+    </form>
+  );
+}
+
+function ArcForm() {
+  const plane = useEditor((state) => state.plane);
+  const addSketchEntity = useEditor((state) => state.addSketchEntity);
+  const [diameter, setDiameter] = useState("20");
+  const [sweep, setSweep] = useState("90");
+  return (
+    <form className="flex flex-col gap-3" onSubmit={(event) => {
+      event.preventDefault();
+      const size = parseMm(diameter);
+      const angle = parseMm(sweep);
+      if (size == null || angle == null || size <= 0 || angle <= 1 || angle >= 360) return;
+      addSketchEntity(plane, { kind: "arc", cx: 0, cy: 0, radius: size / 2, startAngle: 0, endAngle: angle });
+    }}>
+      <p className="text-xs text-muted">Setor circular fechado até o centro. A extrusão vira um sólido, não só uma linha.</p>
+      <div className="grid grid-cols-2 gap-2">
+        <Field label="Diâmetro" value={diameter} onChange={setDiameter} />
+        <Field label="Abertura" value={sweep} onChange={setSweep} suffix="°" />
+      </div>
+      <Button type="submit" variant="gold" data-testid="create-feature">Criar arco</Button>
+    </form>
+  );
+}
+
+function LoftForm() {
+  const project = useEditor((state) => state.project);
+  const addFeature = useEditor((state) => state.addFeature);
+  const sketches = project.features.filter((feature) => feature.type === "sketch");
+  const [error, setError] = useState("");
+  return (
+    <form className="flex flex-col gap-3" onSubmit={(event) => {
+      event.preventDefault();
+      if (sketches.length < 2) {
+        setError("Desenhe dois círculos, cada um no seu esboço e em alturas diferentes.");
+        return;
+      }
+      setError("");
+      addFeature({
+        type: "loft",
+        id: uid(),
+        name: "Loft",
+        baseSketchId: sketches[sketches.length - 2].id,
+        topSketchId: sketches[sketches.length - 1].id,
+      });
+    }}>
+      <p className="text-xs text-muted">Liga os dois últimos círculos. Exemplo: um em Z = 0 e outro em Z = 20.</p>
+      {error ? <p className="text-xs text-danger">{error}</p> : null}
+      <Button type="submit" variant="gold" disabled={sketches.length < 2} data-testid="create-feature">Criar loft</Button>
     </form>
   );
 }

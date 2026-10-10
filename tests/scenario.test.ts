@@ -287,6 +287,64 @@ describe("operações CAD", () => {
     expect(result.bbox?.max[0]).toBeCloseTo(40, 3);
   });
 
+  it("extruda elipse e setor e faz loft entre dois círculos", () => {
+    const ellipse = evaluateProject(
+      project([
+        {
+          type: "sketch",
+          id: "sketch",
+          name: "Elipse",
+          plane: "XY",
+          origin: [0, 0, 0],
+          entities: [{ kind: "ellipse", id: "e", cx: 0, cy: 0, major: 15, minor: 8 }],
+        },
+        { type: "extrude", id: "extrude", name: "Extrusão", sketchId: "sketch", distance: 4, direction: 1, operation: "new" },
+      ]),
+    );
+    expect(ellipse.errors).toEqual([]);
+    expect(ellipse.volume).toBeCloseTo(Math.PI * 15 * 8 * 4, 0);
+
+    const sector = evaluateProject(
+      project([
+        {
+          type: "sketch",
+          id: "sketch",
+          name: "Arco",
+          plane: "XY",
+          origin: [0, 0, 0],
+          entities: [{ kind: "arc", id: "a", cx: 0, cy: 0, radius: 10, startAngle: 0, endAngle: 90 }],
+        },
+        { type: "extrude", id: "extrude", name: "Extrusão", sketchId: "sketch", distance: 4, direction: 1, operation: "new" },
+      ]),
+    );
+    expect(sector.errors).toEqual([]);
+    expect(Math.abs(sector.volume - 0.5 * 100 * (Math.PI / 2) * 4)).toBeLessThan(1);
+
+    const lofted = evaluateProject(
+      project([
+        {
+          type: "sketch",
+          id: "base",
+          name: "Base",
+          plane: "XY",
+          origin: [0, 0, 0],
+          entities: [{ kind: "circle", id: "c1", cx: 0, cy: 0, radius: 10 }],
+        },
+        {
+          type: "sketch",
+          id: "top",
+          name: "Topo",
+          plane: "XY",
+          origin: [0, 0, 20],
+          entities: [{ kind: "circle", id: "c2", cx: 0, cy: 0, radius: 5 }],
+        },
+        { type: "loft", id: "loft", name: "Loft", baseSketchId: "base", topSketchId: "top" },
+      ]),
+    );
+    expect(lofted.errors).toEqual([]);
+    expect(lofted.volume).toBeCloseTo((Math.PI * 20 * (100 + 50 + 25)) / 3, 0);
+  });
+
   it("extruda um hexágono, repete em círculo e avisa furo pequeno", () => {
     const hex = polygonLoop(0, 0, 10, 6);
     const area = Math.abs(hex.reduce((sum, point, index) => {

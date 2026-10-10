@@ -40,7 +40,26 @@ export type PolygonEntity = {
   sides: number;
 };
 
-export type SketchEntity = LineEntity | RectangleEntity | CircleEntity | PolygonEntity;
+export type EllipseEntity = {
+  kind: "ellipse";
+  id: string;
+  cx: number;
+  cy: number;
+  major: number;
+  minor: number;
+};
+
+export type ArcEntity = {
+  kind: "arc";
+  id: string;
+  cx: number;
+  cy: number;
+  radius: number;
+  startAngle: number;
+  endAngle: number;
+};
+
+export type SketchEntity = LineEntity | RectangleEntity | CircleEntity | PolygonEntity | EllipseEntity | ArcEntity;
 
 export type SketchFeature = {
   type: "sketch";
@@ -170,6 +189,14 @@ export type PatternFeature = {
   spacing: number;
 };
 
+export type LoftFeature = {
+  type: "loft";
+  id: string;
+  name: string;
+  baseSketchId: string;
+  topSketchId: string;
+};
+
 export type CircularPatternFeature = {
   type: "circular-pattern";
   id: string;
@@ -219,6 +246,7 @@ export type Feature = (
   | MirrorFeature
   | PatternFeature
   | CircularPatternFeature
+  | LoftFeature
   | TextFeature
 ) & { suppressed?: boolean };
 
@@ -286,6 +314,9 @@ export type Tool =
   | "pattern"
   | "circular"
   | "polygon"
+  | "ellipse"
+  | "arc"
+  | "loft"
   | "text";
 
 export type EvalResult = {

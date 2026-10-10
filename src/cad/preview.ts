@@ -1,5 +1,5 @@
 import { planeNormal, planeToWorld, scale, add } from "./planes";
-import { polygonLoop } from "./sketch";
+import { arcSector, polygonLoop } from "./sketch";
 import type { PlaneId, ProjectFile, Selection, Vec3 } from "./types";
 
 export type PreviewSegment = {
@@ -47,6 +47,15 @@ export function sketchPreview(project: ProjectFile, selection: Selection | null)
         local = circlePoints(entity.cx, entity.cy, entity.radius);
       } else if (entity.kind === "polygon") {
         const loop = polygonLoop(entity.cx, entity.cy, entity.radius, entity.sides);
+        local = [...loop, loop[0]];
+      } else if (entity.kind === "ellipse") {
+        local = [];
+        for (let index = 0; index <= 48; index += 1) {
+          const angle = (index / 48) * Math.PI * 2;
+          local.push([entity.cx + Math.cos(angle) * entity.major, entity.cy + Math.sin(angle) * entity.minor]);
+        }
+      } else if (entity.kind === "arc") {
+        const loop = arcSector(entity.cx, entity.cy, entity.radius, entity.startAngle, entity.endAngle);
         local = [...loop, loop[0]];
       } else {
         local = [

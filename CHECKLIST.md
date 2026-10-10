@@ -13,7 +13,8 @@ Atualizado em 10 de outubro de 2026. Não marque como concluído sem teste.
 - [x] Cubo, cilindro, esfera
 - [x] Filete, chanfro, casca com topo aberto
 - [x] Revolução, espelho, padrão linear e padrão circular
-- [x] Polígono regular no esboço
+- [x] Polígono, elipse e arco em setor no esboço
+- [x] Loft entre dois círculos em alturas diferentes
 - [x] Vista aramada
 - [x] Checagem de furo pequeno e parede fina, sem fatiar
 - [x] Texto gravado ou em relevo

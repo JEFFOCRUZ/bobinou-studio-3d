@@ -1,6 +1,7 @@
 import {
   draw,
   drawCircle,
+  drawEllipse,
   drawRectangle,
   FaceFinder,
   topMost,
@@ -14,7 +15,7 @@ import {
   type Shape3D,
 } from "replicad";
 import { add, dot, planeNormal, planeToWorld, projectBBox, scale } from "../planes";
-import { closedLoops, polygonLoop } from "../sketch";
+import { arcSector, closedLoops, polygonLoop } from "../sketch";
 import type {
   BodyMesh,
   BooleanFeature,
@@ -141,6 +142,24 @@ function extrudeSketch(sketch: SketchFeature, feature: ExtrudeFeature): Shape3D 
         area: Math.PI * entity.radius * entity.radius,
         probe: [entity.cx, entity.cy],
         contains: ([x, y]) => Math.hypot(x - entity.cx, y - entity.cy) < entity.radius - 0.01,
+      });
+    }
+    if (entity.kind === "ellipse") {
+      const solid = extrudeDrawing(drawEllipse(entity.major, entity.minor).translate(entity.cx, entity.cy), sketch, distance, direction);
+      profiles.push({
+        solid,
+        area: Math.PI * entity.major * entity.minor,
+        probe: [entity.cx, entity.cy],
+        contains: ([x, y]) => ((x - entity.cx) / entity.major) ** 2 + ((y - entity.cy) / entity.minor) ** 2 < 0.98,
+      });
+    }
+    if (entity.kind === "arc") {
+      const loop = arcSector(entity.cx, entity.cy, entity.radius, entity.startAngle, entity.endAngle);
+      profiles.push({
+        solid: extrudeLoop(loop, sketch, distance, direction),
+        area: Math.abs(loopArea(loop)),
+        probe: loopCentroid(loop),
+        contains: (point) => pointInLoop(point, loop),
       });
     }
     if (entity.kind === "polygon") {
@@ -291,6 +310,18 @@ function axisVector(axis: "X" | "Y" | "Z"): Vec3 {
   return [0, 0, 1];
 }
 
+function loftCircles(base: SketchFeature, top: SketchFeature): Shape3D {
+  const baseCircle = base.entities.find((entity) => entity.kind === "circle");
+  const topCircle = top.entities.find((entity) => entity.kind === "circle");
+  if (!baseCircle || baseCircle.kind !== "circle" || !topCircle || topCircle.kind !== "circle") {
+    throw new Error("O loft pede um círculo em cada esboço.");
+  }
+  const start = drawCircle(baseCircle.radius).translate(baseCircle.cx, baseCircle.cy).sketchOnPlane(base.plane, base.origin);
+  const end = drawCircle(topCircle.radius).translate(topCircle.cx, topCircle.cy).sketchOnPlane(top.plane, top.origin);
+  const lofted = (start as unknown as { loftWith: (other: unknown) => AnyShape }).loftWith(end);
+  return asSolid(lofted, "O loft não gerou um sólido. Use dois círculos em planos paralelos.");
+}
+
 function revolveSketch(sketch: SketchFeature, feature: RevolveFeature): Shape3D {
   const entity = sketch.entities.find((item) => item.kind === "rectangle" || item.kind === "circle");
   if (!entity) throw new Error("A revolução precisa de um retângulo ou círculo que não cruze o eixo.");
@@ -431,6 +462,13 @@ export function buildProject(project: ProjectFile): Build {
         case "chamfer":
           applyFillet(bodies, feature);
           break;
+        case "loft": {
+          const base = sketches.get(feature.baseSketchId);
+          const top = sketches.get(feature.topSketchId);
+          if (!base || !top) throw new Error("Esboço do loft não encontrado.");
+          bodies.push({ featureId: feature.id, name: feature.name, featureIds: [feature.id, feature.baseSketchId, feature.topSketchId], shape: loftCircles(base, top) });
+          break;
+        }
         case "revolve": {
           const sketch = sketches.get(feature.sketchId);
           if (!sketch) throw new Error("Esboço não encontrado.");

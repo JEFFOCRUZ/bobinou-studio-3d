@@ -56,9 +56,12 @@ export function profileBounds(sketch: SketchFeature): ProfileBounds | null {
     if (entity.kind === "rectangle") {
       include(entity.centerX - entity.width / 2, entity.centerY - entity.height / 2);
       include(entity.centerX + entity.width / 2, entity.centerY + entity.height / 2);
-    } else if (entity.kind === "circle" || entity.kind === "polygon") {
+    } else if (entity.kind === "circle" || entity.kind === "polygon" || entity.kind === "arc") {
       include(entity.cx - entity.radius, entity.cy - entity.radius);
       include(entity.cx + entity.radius, entity.cy + entity.radius);
+    } else if (entity.kind === "ellipse") {
+      include(entity.cx - entity.major, entity.cy - entity.minor);
+      include(entity.cx + entity.major, entity.cy + entity.minor);
     } else {
       include(entity.x1, entity.y1);
       include(entity.x2, entity.y2);
@@ -66,7 +69,7 @@ export function profileBounds(sketch: SketchFeature): ProfileBounds | null {
   }
   if (!Number.isFinite(minX) || maxX - minX < 0.5 || maxY - minY < 0.5) return null;
   const lines = sketch.entities.filter((entity) => entity.kind === "line");
-  const closed = sketch.entities.some((entity) => entity.kind === "rectangle" || entity.kind === "circle" || entity.kind === "polygon") || closedLoops(lines).length > 0;
+  const closed = sketch.entities.some((entity) => entity.kind === "rectangle" || entity.kind === "circle" || entity.kind === "polygon" || entity.kind === "ellipse" || entity.kind === "arc") || closedLoops(lines).length > 0;
   if (!closed) return null;
   return { width: maxX - minX, height: maxY - minY, cx: (minX + maxX) / 2, cy: (minY + maxY) / 2 };
 }
@@ -86,6 +89,18 @@ export function latestPullSketch(project: ProjectFile): { sketch: SketchFeature;
     if (created?.type === "extrude") return { sketch: sketches[index], bounds, distance: created.distance };
   }
   return null;
+}
+
+export function arcSector(cx: number, cy: number, radius: number, startAngle: number, endAngle: number): [number, number][] {
+  let sweep = endAngle - startAngle;
+  if (sweep <= 0) sweep += 360;
+  const steps = Math.max(8, Math.round(sweep / 6));
+  const loop: [number, number][] = [[cx, cy]];
+  for (let index = 0; index <= steps; index += 1) {
+    const angle = ((startAngle + (sweep * index) / steps) * Math.PI) / 180;
+    loop.push([cx + Math.cos(angle) * radius, cy + Math.sin(angle) * radius]);
+  }
+  return loop;
 }
 
 export function polygonLoop(cx: number, cy: number, radius: number, sides: number): [number, number][] {
@@ -113,6 +128,8 @@ export function entityLabel(entity: SketchEntity): string {
   }
   if (entity.kind === "circle") return `Círculo Ø${trim(entity.radius * 2)}`;
   if (entity.kind === "polygon") return `Polígono ${entity.sides} Ø${trim(entity.radius * 2)}`;
+  if (entity.kind === "ellipse") return `Elipse ${trim(entity.major * 2)} × ${trim(entity.minor * 2)}`;
+  if (entity.kind === "arc") return `Arco Ø${trim(entity.radius * 2)}`;
   return "Linha";
 }
 

@@ -20,6 +20,7 @@ import {
   RotateCw,
   Hexagon,
   Radius,
+  Orbit,
   type LucideIcon,
 } from "lucide-react";
 import type { Tool } from "../cad/types";
@@ -35,6 +36,8 @@ const GROUPS: { title: string; tools: { id: Tool; label: string; icon: LucideIco
       { id: "rectangle", label: "Retângulo", icon: Square },
       { id: "circle", label: "Círculo", icon: Circle },
       { id: "polygon", label: "Polígono", icon: Hexagon },
+      { id: "ellipse", label: "Elipse", icon: Circle },
+      { id: "arc", label: "Arco", icon: Spline },
     ],
   },
   {
@@ -57,6 +60,7 @@ const GROUPS: { title: string; tools: { id: Tool; label: string; icon: LucideIco
       { id: "chamfer", label: "Chanfro", icon: Triangle },
       { id: "shell", label: "Casca", icon: Layers },
       { id: "revolve", label: "Revolver", icon: RotateCw },
+      { id: "loft", label: "Loft", icon: Orbit },
       { id: "mirror", label: "Espelho", icon: FlipHorizontal2 },
       { id: "pattern", label: "Padrão", icon: Copy },
       { id: "circular", label: "Circular", icon: Radius },

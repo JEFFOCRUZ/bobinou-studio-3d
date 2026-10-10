@@ -103,6 +103,22 @@ function EntityFields({
       </div>
     );
   }
+  if (entity.kind === "ellipse") {
+    return (
+      <div className="grid grid-cols-2 gap-2">
+        <NumberField label="Maior" value={entity.major * 2} min={0.1} onCommit={(major) => onChange({ major: major / 2 })} />
+        <NumberField label="Menor" value={entity.minor * 2} min={0.1} onCommit={(minor) => onChange({ minor: minor / 2 })} />
+      </div>
+    );
+  }
+  if (entity.kind === "arc") {
+    return (
+      <div className="grid grid-cols-2 gap-2">
+        <NumberField label="Diâmetro" value={entity.radius * 2} min={0.1} onCommit={(diameter) => onChange({ radius: diameter / 2 })} />
+        <NumberField label="Abertura" value={entity.endAngle - entity.startAngle} min={1} suffix="°" onCommit={(sweep) => onChange({ endAngle: entity.startAngle + sweep })} />
+      </div>
+    );
+  }
   if (entity.kind === "polygon") {
     return (
       <div className="grid grid-cols-2 gap-2">
