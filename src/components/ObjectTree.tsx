@@ -41,7 +41,22 @@ export function ObjectTree() {
                   }}
                   className={cn("flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left text-sm", selected ? "bg-gold/15 text-gold-bright" : "text-paper hover:bg-white/5")}
                 >
-                  <span className="truncate">{featureLabel(feature)}</span>
+                  <span className={cn("truncate", feature.suppressed && "text-muted line-through")}>{featureLabel(feature)}</span>
+                  <span
+                    role="button"
+                    tabIndex={0}
+                    data-testid="suppress-feature"
+                    className="ml-2 shrink-0 text-[10px] uppercase tracking-wide text-muted hover:text-gold"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      useEditor.getState().toggleSuppressed(feature.id);
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") useEditor.getState().toggleSuppressed(feature.id);
+                    }}
+                  >
+                    {feature.suppressed ? "ativar" : "suprimir"}
+                  </span>
                   {failed ? <span className="ml-2 size-1.5 shrink-0 rounded-full bg-danger" /> : null}
                 </button>
                 {feature.type === "sketch" ? (

@@ -31,6 +31,7 @@ Licença do WASM: LGPL-2.1. Ver `NOTICE`.
 - Retângulo com círculo interno extruda a chapa e preserva o furo (`60×40×5 − π×3²×5`).
 - Placa de fabricação 80 × 40 × 5 mm, quatro furos Ø6 mm e filete de 2 mm numa aresta. Ao reabrir o JSON e mudar a largura para 100 mm, o volume e a caixa são recalculados.
 - Revolução de 360° no plano XZ em torno de Z, espelho no plano YZ e padrão linear de 3 cópias. Checklist em `CHECKLIST.md`.
+- Suprimir um furo reconstrói a placa cheia. A cota de comprimento de uma linha move a extremidade e conserva a direção. A face de uma extrusão altera a distância ao ser puxada.
 
 `npm run build` gera o worker e `replicad_single.wasm`.
 

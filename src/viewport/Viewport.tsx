@@ -43,6 +43,11 @@ export function Viewport() {
     },
     onPull: (distance) => useEditor.getState().pullExtrude(distance),
     onPlaceText: (position) => useEditor.getState().placeText(position),
+    extrudeDistance: (featureId) => {
+      const feature = useEditor.getState().project.features.find((item) => item.id === featureId);
+      return feature?.type === "extrude" ? feature.distance : null;
+    },
+    onPullFace: (featureId, distance) => useEditor.getState().pullFace(featureId, distance),
     sketchPoints: () => {
       const state = useEditor.getState();
       const points: [number, number][] = [];

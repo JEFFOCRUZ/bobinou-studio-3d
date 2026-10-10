@@ -185,7 +185,7 @@ export type TextFeature = {
   holes: [number, number][][];
 };
 
-export type Feature =
+export type Feature = (
   | SketchFeature
   | ExtrudeFeature
   | HoleFeature
@@ -200,7 +200,8 @@ export type Feature =
   | RevolveFeature
   | MirrorFeature
   | PatternFeature
-  | TextFeature;
+  | TextFeature
+) & { suppressed?: boolean };
 
 export type ProjectFile = {
   version: typeof PROJECT_VERSION;
@@ -242,7 +243,7 @@ export type RebuildResult = {
 export type Selection =
   | { kind: "feature"; featureId: string }
   | { kind: "entity"; featureId: string; entityId: string }
-  | { kind: "face"; featureId: string; faceId: number }
+  | { kind: "face"; featureId: string; faceId: number; anchor?: Vec3; normal?: Vec3 }
   | { kind: "edge"; featureId: string; edgeId: number; anchor: Vec3 };
 
 export type Tool =

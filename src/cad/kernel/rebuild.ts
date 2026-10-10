@@ -370,6 +370,7 @@ export function buildProject(project: ProjectFile): Build {
   const errors: FeatureError[] = [];
 
   for (const feature of project.features) {
+    if (feature.suppressed) continue;
     try {
       switch (feature.type) {
         case "sketch":

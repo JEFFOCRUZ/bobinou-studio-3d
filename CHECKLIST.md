@@ -22,7 +22,9 @@ Atualizado em 10 de outubro de 2026. Não marque como concluído sem teste.
 ## Parcial
 
 - [ ] Seleção de face e aresta estável depois de regenerar
-- [ ] Puxar qualquer face, não só o perfil do esboço
+- [x] Puxar a extrusão pela face, digitando ou arrastando na vertical. Outras faces ainda não deslocam paredes laterais.
+- [x] Suprimir uma etapa do histórico e reconstruir o sólido sem ela
+- [x] Comprimento de linha como cota, mantendo a direção
 - [ ] Esboço só nos planos da origem
 - [ ] Supabase pronto no código, desligado sem credencial
 - [ ] Histórico é a lista de recursos, sem suprimir etapa

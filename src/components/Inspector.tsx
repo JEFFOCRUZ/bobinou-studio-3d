@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { uid } from "../cad/id";
+import { lineWithLength } from "../cad/sketch";
 import { loadCadFont, textProfiles } from "../cad/textOutline";
 import { featureLabel } from "../cad/labels";
 import { findFeature } from "../cad/project";
@@ -67,7 +68,10 @@ function SelectionProperties() {
 
   return (
     <div className="flex flex-col gap-3">
-      {selection.kind === "face" ? <p className="text-xs text-gold">Face selecionada. Arraste a peça para movê-la.</p> : null}
+      {selection.kind === "face" && feature?.type === "extrude" ? (
+        <NumberField label="Puxar face" value={feature.distance} min={0.5} testId="pull-face" onCommit={(distance) => useEditor.getState().pullFace(feature.id, distance)} />
+      ) : null}
+      {selection.kind === "face" && feature?.type !== "extrude" ? <p className="text-xs text-gold">Face selecionada. Arraste na vertical para puxar se for o topo de uma extrusão.</p> : null}
       {selection.kind === "edge" ? <EdgeAction anchor={selection.anchor} featureId={selection.featureId} /> : null}
       <FeatureFields feature={feature} onChange={(patch) => updateFeature(feature.id, patch)} />
       {error ? <p className="text-xs text-danger">{error.message}</p> : null}
@@ -104,8 +108,11 @@ function EntityFields({
       </div>
     );
   }
+  const length = Math.hypot(entity.x2 - entity.x1, entity.y2 - entity.y1);
   return (
     <div className="grid grid-cols-2 gap-2">
+      <NumberField label="Comprimento" value={length} min={0.1} testId="prop-length" onCommit={(next) => onChange(lineWithLength(entity, next))} />
+      <span />
       <NumberField label="X1" value={entity.x1} onCommit={(x1) => onChange({ x1 })} />
       <NumberField label="Y1" value={entity.y1} onCommit={(y1) => onChange({ y1 })} />
       <NumberField label="X2" value={entity.x2} onCommit={(x2) => onChange({ x2 })} />

@@ -88,6 +88,15 @@ export function latestPullSketch(project: ProjectFile): { sketch: SketchFeature;
   return null;
 }
 
+export function lineWithLength(entity: LineEntity, length: number): { x2: number; y2: number } {
+  const dx = entity.x2 - entity.x1;
+  const dy = entity.y2 - entity.y1;
+  const current = Math.hypot(dx, dy);
+  if (current < 1e-9) return { x2: entity.x1 + length, y2: entity.y1 };
+  const factor = length / current;
+  return { x2: entity.x1 + dx * factor, y2: entity.y1 + dy * factor };
+}
+
 export function entityLabel(entity: SketchEntity): string {
   if (entity.kind === "rectangle") {
     return `Retângulo ${trim(entity.width)} × ${trim(entity.height)}`;

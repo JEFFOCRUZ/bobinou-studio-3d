@@ -59,6 +59,8 @@ type EditorState = {
   save: () => Promise<void>;
   pullExtrude: (distance: number) => void;
   applyTemplate: (kind: TemplateId) => void;
+  pullFace: (featureId: string, distance: number) => void;
+  toggleSuppressed: (featureId: string) => void;
   deleteProject: (id: string) => void;
   ask: (title: string, run: () => void) => void;
   clearConfirm: () => void;
@@ -332,6 +334,22 @@ export const useEditor = create<EditorState>((set, get) => ({
       operation: "new",
     });
     get().flash(`Perfil puxado ${height.toFixed(1)} mm. A medida continua editável.`, "ok");
+  },
+  pullFace: (featureId, distance) => {
+    const feature = get().project.features.find((item) => item.id === featureId);
+    if (!feature || feature.type !== "extrude") {
+      get().flash("Esta face não é o topo de uma extrusão. Puxe o perfil ou edite a cota na árvore.", "error");
+      return;
+    }
+    const next = Math.max(0.5, Math.round(distance * 10) / 10);
+    get().updateFeature(featureId, { distance: next });
+  },
+  toggleSuppressed: (featureId) => {
+    get().commit((project) => ({
+      ...project,
+      updatedAt: new Date().toISOString(),
+      features: project.features.map((feature) => (feature.id === featureId ? { ...feature, suppressed: !feature.suppressed } : feature)),
+    }));
   },
   applyTemplate: (kind) => {
     const features = templateFeatures(kind);

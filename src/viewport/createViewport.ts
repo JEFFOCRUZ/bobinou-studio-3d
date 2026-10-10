@@ -22,12 +22,15 @@ export type ViewportHandlers = {
   onPull: (distance: number) => void;
   onPlaceText: (position: [number, number]) => void;
   sketchPoints: () => [number, number][];
+  extrudeDistance: (featureId: string) => number | null;
+  onPullFace: (featureId: string, distance: number) => void;
 };
 
 type Drag = { kind: "rectangle" | "circle" | "line"; start: [number, number]; pointer: number };
 type BodyDrag = { featureId: string; pointer: number; plane: THREE.Plane; start: THREE.Vector3; group: THREE.Group };
 type PullDrag = { pointer: number; startY: number; startDistance: number; mmPerPx: number; distance: number };
 type TextDrag = { pointer: number };
+type FacePull = { pointer: number; featureId: string; startY: number; startDistance: number; mmPerPx: number; distance: number; moved: boolean };
 type ClickRestore = { x: number; y: number; position: THREE.Vector3; target: THREE.Vector3; up: THREE.Vector3 };
 
 const ORIGIN: Vec3 = [0, 0, 0];
@@ -106,6 +109,7 @@ export function createViewport(host: HTMLElement, handlers: ViewportHandlers): V
   let bodyDrag: BodyDrag | null = null;
   let pullDrag: PullDrag | null = null;
   let textDrag: TextDrag | null = null;
+  let facePull: FacePull | null = null;
   let restore: ClickRestore | null = null;
   let frame = 0;
   let disposed = false;
@@ -256,7 +260,10 @@ export function createViewport(host: HTMLElement, handlers: ViewportHandlers): V
     const groups = (mesh.userData.faceGroups ?? []) as BodyMesh["faceGroups"];
     const indexStart = hit.faceIndex * 3;
     const group = groups.find((item) => indexStart >= item.start && indexStart < item.start + item.count);
-    if (group) handlers.onSelect({ kind: "face", featureId, faceId: group.faceId });
+    if (group && hit) {
+      const frame = faceFrame(hit);
+      handlers.onSelect({ kind: "face", featureId, faceId: group.faceId, anchor: frame?.anchor, normal: frame?.normal });
+    }
     else handlers.onSelect({ kind: "feature", featureId });
   }
 
@@ -324,6 +331,16 @@ export function createViewport(host: HTMLElement, handlers: ViewportHandlers): V
       return;
     }
     const hit = raycastPointer(event)[0];
+    if (hit && tool === "select") {
+      const featureId = String((hit.object.parent as THREE.Object3D | null)?.userData.featureId ?? hit.object.userData.featureId ?? "");
+      const distance = featureId ? handlers.extrudeDistance(featureId) : null;
+      if (featureId && distance != null) {
+        facePull = { pointer: event.pointerId, featureId, startY: event.clientY, startDistance: distance, mmPerPx: millimetersPerPixel(), distance, moved: false };
+        controls.enabled = false;
+        renderer.domElement.setPointerCapture(event.pointerId);
+        return;
+      }
+    }
     if (hit && handlers.tool() === "move") {
       const group = hit.object.parent;
       if (group instanceof THREE.Group && group.userData.featureId) {
@@ -413,6 +430,14 @@ export function createViewport(host: HTMLElement, handlers: ViewportHandlers): V
       handlers.onLabel({ text: `X ${uv[0].toFixed(1)}  Y ${uv[1].toFixed(1)}`, x: event.clientX - rect.left, y: event.clientY - rect.top });
       return;
     }
+    if (facePull && event.pointerId === facePull.pointer) {
+      const next = Math.max(0.5, facePull.startDistance + (facePull.startY - event.clientY) * facePull.mmPerPx);
+      facePull.distance = next;
+      facePull.moved = Math.abs(event.clientY - facePull.startY) > 4;
+      const rect = renderer.domElement.getBoundingClientRect();
+      handlers.onLabel({ text: `Face ${next.toFixed(1)} mm`, x: event.clientX - rect.left, y: event.clientY - rect.top });
+      return;
+    }
     if (pullDrag && event.pointerId === pullDrag.pointer) {
       const info = handlers.pullInfo();
       if (!info) return;
@@ -444,6 +469,15 @@ export function createViewport(host: HTMLElement, handlers: ViewportHandlers): V
       clearGroup(draftGroup);
       handlers.onLabel(null);
       if (uv) handlers.onPlaceText(uv);
+      return;
+    }
+    if (facePull && event.pointerId === facePull.pointer) {
+      const pull = facePull;
+      facePull = null;
+      controls.enabled = true;
+      handlers.onLabel(null);
+      if (pull.moved) handlers.onPullFace(pull.featureId, pull.distance);
+      else pick(event);
       return;
     }
     if (pullDrag && event.pointerId === pullDrag.pointer) {
@@ -742,6 +776,26 @@ function disposeObject(child: THREE.Object3D) {
     if (Array.isArray(material)) material.forEach((item) => item.dispose());
     else material.dispose();
   }
+}
+
+function faceFrame(hit: THREE.Intersection): { anchor: Vec3; normal: Vec3 } | null {
+  const mesh = hit.object;
+  if (!(mesh instanceof THREE.Mesh) || hit.faceIndex == null) return null;
+  const position = mesh.geometry.getAttribute("position");
+  const index = mesh.geometry.getIndex();
+  if (!position || !index) return null;
+  const read = (vertex: number): Vec3 => [position.getX(vertex), position.getY(vertex), position.getZ(vertex)];
+  const a = read(index.getX(hit.faceIndex * 3));
+  const b = read(index.getX(hit.faceIndex * 3 + 1));
+  const c = read(index.getX(hit.faceIndex * 3 + 2));
+  const ab: Vec3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+  const ac: Vec3 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+  const cross: Vec3 = [ab[1] * ac[2] - ab[2] * ac[1], ab[2] * ac[0] - ab[0] * ac[2], ab[0] * ac[1] - ab[1] * ac[0]];
+  const length = Math.hypot(...cross) || 1;
+  return {
+    anchor: [(a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3, (a[2] + b[2] + c[2]) / 3],
+    normal: [cross[0] / length, cross[1] / length, cross[2] / length],
+  };
 }
 
 function pointSegmentDistance(point: THREE.Vector2, a: { x: number; y: number }, b: { x: number; y: number }): number {

@@ -5,7 +5,7 @@ A equivalência com o Shapr3D é evolução. O MVP é o cenário da placa com fu
 ## Agora
 
 - Snap do esboço a vértice e ao ponto médio, além da grade de 1 mm.
-- Puxar a face superior de uma extrusão, com prévia e cota digitada.
+- Puxar faces laterais, não só a distância da extrusão. A face de uma extrusão já altera a cota.
 - Publicar na Vercel e repetir o cenário da placa no build publicado.
 
 ## Em seguida

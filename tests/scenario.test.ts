@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { parse } from "opentype.js";
 import { beforeAll, describe, expect, it } from "vitest";
+import { lineWithLength } from "../src/cad/sketch";
 import { templateFeatures } from "../src/cad/templates";
 import { evaluateProject, projectToSTEP, projectToSTL } from "../src/cad/kernel/rebuild";
 import { parseProjectFile, projectDocument } from "../src/persistence/file";
@@ -260,6 +261,29 @@ describe("operações CAD", () => {
     );
     expect(side.errors).toEqual([]);
     expect(side.bbox).toEqual({ min: [-30, 0, -20], max: [30, 5, 20] });
+  });
+
+  it("suprime um furo e obedece o comprimento de uma linha", () => {
+    const plate = project([
+      {
+        type: "sketch",
+        id: "sketch",
+        name: "Placa",
+        plane: "XY",
+        origin: [0, 0, 0],
+        entities: [{ kind: "rectangle", id: "rect", centerX: 0, centerY: 0, width: 40, height: 20 }],
+      },
+      { type: "extrude", id: "extrude", name: "Extrusão", sketchId: "sketch", distance: 5, direction: 1, operation: "new" },
+      { type: "hole", id: "hole", name: "Furo", diameter: 6, plane: "XY", origin: [0, 0, 0], position: [0, 0], through: true, depth: 5, targetId: "extrude", suppressed: true },
+    ]);
+    const result = evaluateProject(plate);
+    expect(result.errors).toEqual([]);
+    expect(result.volume).toBeCloseTo(40 * 20 * 5, 4);
+
+    const line = { kind: "line" as const, id: "l", x1: 0, y1: 0, x2: 3, y2: 4 };
+    const resized = lineWithLength(line, 10);
+    expect(Math.hypot(resized.x2 - line.x1, resized.y2 - line.y1)).toBeCloseTo(10, 6);
+    expect(resized.x2 / 3).toBeCloseTo(resized.y2 / 4, 6);
   });
 
   it("revolve, espelha e repete um sólido", () => {
