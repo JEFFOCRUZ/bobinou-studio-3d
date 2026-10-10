@@ -1,7 +1,9 @@
 import { featureLabel } from "../cad/labels";
 import { findFeature } from "../cad/project";
-import type { Feature, SketchEntity } from "../cad/types";
+import type { Feature, FeatureError, SketchEntity } from "../cad/types";
 import { useEditor } from "../store/editor";
+
+const noErrors: FeatureError[] = [];
 import { CreatePanel } from "./CreatePanel";
 import { NumberField } from "./Field";
 
@@ -30,7 +32,7 @@ function SelectionProperties() {
   const project = useEditor((state) => state.project);
   const updateEntity = useEditor((state) => state.updateEntity);
   const updateFeature = useEditor((state) => state.updateFeature);
-  const errors = useEditor((state) => state.model?.errors ?? []);
+  const errors = useEditor((state) => state.model?.errors ?? noErrors);
 
   if (!selection) {
     return (

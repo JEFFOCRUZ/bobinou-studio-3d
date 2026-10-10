@@ -5,7 +5,7 @@ A equivalência com o Shapr3D é evolução. O MVP é o cenário da placa com fu
 ## Agora
 
 - Repetir o cenário obrigatório na interface publicada (não só no Vitest).
-- Conferir órbita com Z para cima, seleção de face e arraste de retângulo em desktop e em viewport estreita.
+- Conferir órbita com Z para cima no build publicado, seleção de face e arraste de retângulo em desktop e em viewport estreita. O quadro preto do viewport (gizmo apagando a cena) já foi corrigido no editor local.
 - Publicar na Vercel depois que o build de produção abrir o kernel.
 
 ## Em seguida

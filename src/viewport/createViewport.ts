@@ -49,6 +49,7 @@ export function createViewport(host: HTMLElement, handlers: ViewportHandlers): V
 
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setClearColor(0x101114, 1);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.05;
@@ -308,8 +309,27 @@ export function createViewport(host: HTMLElement, handlers: ViewportHandlers): V
     controls.update();
     const span = orthoEnabled ? ortho.top - ortho.bottom : active.position.distanceTo(controls.target);
     gridMinor.visible = span < 260;
+    renderScene();
+  }
+
+  function renderScene() {
+    const width = host.clientWidth || 1;
+    const height = host.clientHeight || 1;
+    renderer.setScissorTest(false);
+    renderer.setViewport(0, 0, width, height);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.autoClear = true;
     renderer.render(scene, active);
+
+    // Three r170+ applies tone mapping by blitting an internal target over the
+    // whole canvas. ViewHelper.render() calls renderer.render() again, so that
+    // blit replaces the model with a black frame. Draw the gizmo directly.
+    renderer.toneMapping = THREE.NoToneMapping;
+    renderer.autoClear = false;
     helper.render(renderer);
+    renderer.autoClear = true;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.setViewport(0, 0, width, height);
   }
   animate();
 

@@ -1,12 +1,15 @@
 import { Trash2 } from "lucide-react";
 import { entityLabel, featureLabel } from "../cad/labels";
+import type { FeatureError } from "../cad/types";
 import { cn } from "../lib/cn";
 import { useEditor } from "../store/editor";
+
+const noErrors: FeatureError[] = [];
 
 export function ObjectTree() {
   const features = useEditor((state) => state.project.features);
   const selection = useEditor((state) => state.selection);
-  const errors = useEditor((state) => state.model?.errors ?? []);
+  const errors = useEditor((state) => state.model?.errors ?? noErrors);
   const setSelection = useEditor((state) => state.setSelection);
   const removeSelection = useEditor((state) => state.removeSelection);
   const setTool = useEditor((state) => state.setTool);
