@@ -5,7 +5,7 @@ import { alignLine, coincideStartToEnd } from "../src/cad/constraints";
 import { pushRectangleFace } from "../src/cad/faceEdit";
 import { inspectPrint } from "../src/cad/print";
 import { lineWithLength, polygonLoop } from "../src/cad/sketch";
-import { templateFeatures } from "../src/cad/templates";
+import { templateFeatures, textPlateFeatures } from "../src/cad/templates";
 import { evaluateProject, projectToSTEP, projectToSTL } from "../src/cad/kernel/rebuild";
 import { parseProjectFile, projectDocument } from "../src/persistence/file";
 import { textProfiles, type CadFont } from "../src/cad/textOutline";
@@ -99,6 +99,28 @@ describe("cenário obrigatório de impressão", () => {
     expect(frame.errors).toEqual([]);
     expect(frame.volume).toBeCloseTo(160 * 110 * 10 - 132 * 82 * 10, 4);
     expect(frame.bbox && frame.bbox.max[2] - frame.bbox.min[2]).toBeCloseTo(10, 4);
+
+    const custom = evaluateProject(project(templateFeatures("keychain", { width: 50, height: 20, thickness: 3, hole: 4 }), "Chaveiro"));
+    expect(custom.errors).toEqual([]);
+    expect(custom.volume).toBeCloseTo(50 * 20 * 3 - Math.PI * 2 * 2 * 3, 3);
+  });
+
+  it("gera placa, vaso e letreiro a partir do catálogo de modelos", () => {
+    const plate = evaluateProject(project(templateFeatures("plate"), "Placa"));
+    expect(plate.errors).toEqual([]);
+    expect(plate.volume).toBeCloseTo(60 * 40 * 5 - Math.PI * 3 * 3 * 5, 4);
+
+    const cup = evaluateProject(project(templateFeatures("cup", { width: 40, height: 30, thickness: 20 }), "Vaso"));
+    expect(cup.errors).toEqual([]);
+    expect(cup.volume).toBeLessThan(40 * 30 * 20);
+    expect(cup.volume).toBeGreaterThan(500);
+
+    const font = parse(readFileSync(new URL("../src/cad/fonts/Lato-Regular.ttf", import.meta.url))) as CadFont;
+    const sign = textPlateFeatures("sign", { text: "ANA", width: 80, height: 28, thickness: 3, textSize: 10, textDepth: 1.5 }, font);
+    const result = evaluateProject(project(sign, "Letreiro"));
+    expect(result.errors).toEqual([]);
+    expect(result.bodyCount).toBe(1);
+    expect(result.volume).toBeGreaterThan(80 * 28 * 3);
   });
 
   it("extruda um retângulo com círculo interno preservando o furo", () => {

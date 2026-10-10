@@ -2,6 +2,7 @@ import {
   Download,
   FolderOpen,
   HardDriveDownload,
+  LayoutTemplate,
   PanelRight,
   Redo2,
   Save,
@@ -32,6 +33,7 @@ export function TopBar({
   const newProject = useEditor((state) => state.newProject);
   const closeProject = useEditor((state) => state.closeProject);
   const setLibraryOpen = useEditor((state) => state.setLibraryOpen);
+  const setModelsOpen = useEditor((state) => state.setModelsOpen);
   const setAccountOpen = useEditor((state) => state.setAccountOpen);
   const setPanelOpen = useEditor((state) => state.setPanelOpen);
   const panelOpen = useEditor((state) => state.panelOpen);
@@ -77,9 +79,13 @@ export function TopBar({
           <Button size="sm" variant="ghost" data-testid="new-project" title="Novo projeto" onClick={() => guardUnsaved(newProject)}>
             Novo
           </Button>
+          <Button size="sm" variant="ghost" data-testid="open-models" title="Modelos para personalizar" onClick={() => setModelsOpen(true)}>
+            <LayoutTemplate className="size-4" />
+            <span className="hidden md:inline">Modelos</span>
+          </Button>
           <Button size="sm" variant="ghost" data-testid="open-library" title="Biblioteca local" onClick={() => setLibraryOpen(true)}>
             <FolderOpen className="size-4" />
-            <span className="hidden md:inline">Biblioteca</span>
+            <span className="hidden lg:inline">Biblioteca</span>
           </Button>
           <Button size="sm" variant="ghost" data-testid="open-file" title="Abrir .bobinou.json do computador" onClick={() => fileRef.current?.click()}>
             <HardDriveDownload className="size-4" />

@@ -143,8 +143,9 @@ export function Viewport() {
             />
             <ViewButton testId="start-text" label="Texto" title="Texto (T)" onClick={() => useEditor.getState().setTool("text")} />
             <ViewButton testId="start-edge" label="Bordas" title="Arredondar aresta (F)" onClick={() => useEditor.getState().setTool("fillet")} />
-            <ViewButton testId="template-keychain" label="Chaveiro" onClick={() => useEditor.getState().applyTemplate("keychain")} />
-            <ViewButton testId="template-frame" label="Quadro" onClick={() => useEditor.getState().applyTemplate("frame")} />
+            <ViewButton testId="open-models-viewport" label="Modelos" title="Biblioteca de modelos para personalizar" onClick={() => useEditor.getState().setModelsOpen(true)} />
+            <ViewButton testId="template-keychain" label="Chaveiro" onClick={() => void useEditor.getState().applyTemplate("keychain")} />
+            <ViewButton testId="template-frame" label="Quadro" onClick={() => void useEditor.getState().applyTemplate("frame")} />
           </div>
         )}
       </div>
@@ -178,8 +179,9 @@ export function Viewport() {
           <div className="rounded-xl border border-line/60 bg-ink/55 px-5 py-4 shadow-xl backdrop-blur-sm">
             <p className="text-sm font-medium text-paper">Espaço de modelagem</p>
             <p className="mt-1.5 text-xs leading-relaxed text-muted">
-              Use <span className="text-gold-bright">Novo esboço</span> ou pressione <kbd className="rounded border border-line px-1 font-mono text-[10px] text-paper">R</kbd> e arraste na grade.
-              Depois <kbd className="rounded border border-line px-1 font-mono text-[10px] text-paper">E</kbd> para extrudir.
+              Abra <span className="text-gold-bright">Modelos</span> para um letreiro, chaveiro ou placa já parametrizados,
+              ou pressione <kbd className="rounded border border-line px-1 font-mono text-[10px] text-paper">R</kbd> e extruda com{" "}
+              <kbd className="rounded border border-line px-1 font-mono text-[10px] text-paper">E</kbd>.
             </p>
           </div>
         </div>

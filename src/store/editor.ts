@@ -3,7 +3,7 @@ import { lateralPatch } from "../cad/faceEdit";
 import { uid } from "../cad/id";
 import { createProject } from "../cad/project";
 import { latestPullSketch } from "../cad/sketch";
-import { templateFeatures, templateName, type TemplateId } from "../cad/templates";
+import { buildTemplate, type TemplateId, type TemplateParams } from "../cad/templates";
 import type { Feature, PlaneId, ProjectFile, RebuildResult, Selection, SketchEntity, SketchFeature, Tool, Vec3 } from "../cad/types";
 import { downloadProjectFile } from "../persistence/file";
 import { deleteStoredProject, restoreLastProject, setLastProjectId, upsertProject } from "../persistence/local";
@@ -34,6 +34,7 @@ type EditorState = {
   kernel: KernelPhase;
   toast: Toast;
   libraryOpen: boolean;
+  modelsOpen: boolean;
   accountOpen: boolean;
   panelOpen: boolean;
   confirm: { title: string; run: () => void } | null;
@@ -42,6 +43,7 @@ type EditorState = {
   setSelection: (selection: Selection | null) => void;
   setPanelOpen: (open: boolean) => void;
   setLibraryOpen: (open: boolean) => void;
+  setModelsOpen: (open: boolean) => void;
   setAccountOpen: (open: boolean) => void;
   setModel: (model: RebuildResult) => void;
   setKernel: (kernel: KernelPhase) => void;
@@ -64,7 +66,7 @@ type EditorState = {
   openProject: (project: ProjectFile) => void;
   save: () => Promise<void>;
   pullExtrude: (distance: number) => void;
-  applyTemplate: (kind: TemplateId) => void;
+  applyTemplate: (kind: TemplateId, params?: TemplateParams) => Promise<void>;
   pullFace: (featureId: string, distance: number, normal?: Vec3) => void;
   toggleSuppressed: (featureId: string) => void;
   deleteProject: (id: string) => void;
@@ -120,6 +122,7 @@ export const useEditor = create<EditorState>((set, get) => ({
   kernel: { phase: "loading", busy: false },
   toast: null,
   libraryOpen: false,
+  modelsOpen: false,
   accountOpen: false,
   panelOpen: false,
   confirm: null,
@@ -129,6 +132,7 @@ export const useEditor = create<EditorState>((set, get) => ({
   setSelection: (selection) => set({ selection, panelOpen: selection ? true : get().panelOpen }),
   setPanelOpen: (panelOpen) => set({ panelOpen }),
   setLibraryOpen: (libraryOpen) => set({ libraryOpen }),
+  setModelsOpen: (modelsOpen) => set({ modelsOpen }),
   setAccountOpen: (accountOpen) => set({ accountOpen }),
   setModel: (model) => set({ model }),
   setKernel: (kernel) => set({ kernel }),
@@ -376,17 +380,25 @@ export const useEditor = create<EditorState>((set, get) => ({
       features: project.features.map((feature) => (feature.id === featureId ? { ...feature, suppressed: !feature.suppressed } : feature)),
     }));
   },
-  applyTemplate: (kind) => {
-    const features = templateFeatures(kind);
-    const name = templateName(kind);
-    get().commit((project) => ({
-      ...project,
-      name: project.features.length === 0 ? name : project.name,
-      updatedAt: new Date().toISOString(),
-      features: [...project.features, ...features],
-    }));
-    set({ tool: "select", selection: { kind: "feature", featureId: features[1]?.id ?? features[0].id } });
-    get().flash(kind === "keychain" ? "Chaveiro 70 × 28 × 4 mm com furo de 5 mm. Edite as cotas na árvore." : "Quadro 160 × 110 mm, borda de 14 mm e 10 mm de espessura.", "ok");
+  applyTemplate: async (kind, params) => {
+    try {
+      const built = await buildTemplate(kind, params);
+      get().commit((project) => ({
+        ...project,
+        name: project.features.length === 0 ? built.name : project.name,
+        updatedAt: new Date().toISOString(),
+        features: [...project.features, ...built.features],
+      }));
+      set({
+        tool: "select",
+        selection: { kind: "feature", featureId: built.features[1]?.id ?? built.features[0].id },
+        modelsOpen: false,
+        panelOpen: true,
+      });
+      get().flash(built.summary, "ok");
+    } catch (error) {
+      get().flash(error instanceof Error ? error.message : "Não foi possível gerar o modelo.", "error");
+    }
   },
   deleteProject: (id) => {
     deleteStoredProject(id);

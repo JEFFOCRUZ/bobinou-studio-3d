@@ -8,6 +8,7 @@ export function Modal({
   description,
   children,
   testId,
+  wide = false,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -15,6 +16,7 @@ export function Modal({
   description?: string;
   children: ReactNode;
   testId?: string;
+  wide?: boolean;
 }) {
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
@@ -22,7 +24,11 @@ export function Modal({
         <Dialog.Overlay className="fixed inset-0 z-50 bg-black/70" />
         <Dialog.Content
           data-testid={testId}
-          className="fixed left-1/2 top-1/2 z-50 max-h-[min(100%-2rem,40rem)] w-[min(100%-2rem,36rem)] -translate-x-1/2 -translate-y-1/2 overflow-auto rounded-xl border border-line bg-panel p-5 shadow-2xl"
+          className={
+            wide
+              ? "fixed left-1/2 top-1/2 z-50 max-h-[min(100%-2rem,42rem)] w-[min(100%-2rem,44rem)] -translate-x-1/2 -translate-y-1/2 overflow-auto rounded-xl border border-line bg-panel p-5 shadow-2xl"
+              : "fixed left-1/2 top-1/2 z-50 max-h-[min(100%-2rem,40rem)] w-[min(100%-2rem,36rem)] -translate-x-1/2 -translate-y-1/2 overflow-auto rounded-xl border border-line bg-panel p-5 shadow-2xl"
+          }
         >
           <Dialog.Title className="text-xs font-semibold tracking-[0.18em] text-gold">{title}</Dialog.Title>
           {description ? <Dialog.Description className="mt-2 text-sm text-muted">{description}</Dialog.Description> : null}
