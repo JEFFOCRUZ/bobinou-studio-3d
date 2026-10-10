@@ -47,6 +47,7 @@ type EditorState = {
   addFeature: (feature: Feature) => void;
   removeSelection: () => void;
   booleanOp: (operation: "fuse" | "cut") => void;
+  moveBody: (featureId: string, delta: Vec3) => void;
   newProject: () => void;
   closeProject: () => void;
   openProject: (project: ProjectFile) => void;
@@ -210,6 +211,33 @@ export const useEditor = create<EditorState>((set, get) => ({
       get().commit((project) => ({ ...project, updatedAt: new Date().toISOString(), features: withoutFeature(project, selection.featureId) }));
     }
     set({ selection: null });
+  },
+  moveBody: (featureId, delta) => {
+    const snapped = delta.map((value) => Math.round(value * 2) / 2) as Vec3;
+    if (snapped.every((value) => value === 0)) return;
+    const current = get().project.features.find((feature) => feature.id === featureId);
+    get().commit((project) => {
+      if (current && (current.type === "box" || current.type === "cylinder" || current.type === "sphere")) {
+        return {
+          ...project,
+          updatedAt: new Date().toISOString(),
+          features: project.features.map((feature) =>
+            feature.id === featureId && (feature.type === "box" || feature.type === "cylinder" || feature.type === "sphere")
+              ? { ...feature, position: feature.position.map((value, index) => value + snapped[index]) as Vec3 }
+              : feature,
+          ),
+        };
+      }
+      return {
+        ...project,
+        updatedAt: new Date().toISOString(),
+        features: [
+          ...project.features,
+          { type: "transform", id: uid(), name: "Mover", targetId: featureId, translation: snapped, rotation: [0, 0, 0] },
+        ],
+      };
+    });
+    get().flash("Peça movida. Arraste de novo ou edite o deslocamento na árvore.", "ok");
   },
   booleanOp: (operation) => {
     const bodies = get().model?.bodies ?? [];

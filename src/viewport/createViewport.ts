@@ -15,9 +15,12 @@ export type ViewportHandlers = {
   onCircle: (value: { cx: number; cy: number; radius: number }) => void;
   onLine: (value: { x1: number; y1: number; x2: number; y2: number }) => void;
   onLabel: (label: { text: string; x: number; y: number } | null) => void;
+  onMoveBody: (featureId: string, delta: Vec3) => void;
+  onSketchPlane: (plane: PlaneId) => void;
 };
 
 type Drag = { kind: "rectangle" | "circle" | "line"; start: [number, number]; pointer: number };
+type BodyDrag = { featureId: string; pointer: number; plane: THREE.Plane; start: THREE.Vector3; group: THREE.Group };
 type ClickRestore = { x: number; y: number; position: THREE.Vector3; target: THREE.Vector3; up: THREE.Vector3 };
 
 const ORIGIN: Vec3 = [0, 0, 0];
@@ -93,6 +96,7 @@ export function createViewport(host: HTMLElement, handlers: ViewportHandlers): V
   let bodies: BodyMesh[] = [];
   let meshes: THREE.Mesh[] = [];
   let drag: Drag | null = null;
+  let bodyDrag: BodyDrag | null = null;
   let restore: ClickRestore | null = null;
   let frame = 0;
   let disposed = false;
@@ -211,7 +215,14 @@ export function createViewport(host: HTMLElement, handlers: ViewportHandlers): V
     const hit = raycaster.intersectObjects(meshes, false)[0];
     const edge = nearestEdge(event);
     if (edge && (!hit || edge.distance < 8)) {
-      handlers.onSelect({ kind: "edge", featureId: edge.featureId, edgeId: edge.edgeId });
+      handlers.onSelect({ kind: "edge", featureId: edge.featureId, edgeId: edge.edgeId, anchor: edge.anchor });
+      return;
+    }
+    const planeHit = raycaster.intersectObjects(planeGroup.children, false)[0];
+    const planeIndex = planeHit ? planeGroup.children.indexOf(planeHit.object) : -1;
+    if (planeIndex >= 0 && !hit) {
+      const names: PlaneId[] = ["XY", "XZ", "YZ"];
+      handlers.onSketchPlane(names[planeIndex]);
       return;
     }
     if (!hit || hit.faceIndex == null) {
@@ -227,18 +238,26 @@ export function createViewport(host: HTMLElement, handlers: ViewportHandlers): V
     else handlers.onSelect({ kind: "feature", featureId });
   }
 
-  function nearestEdge(event: PointerEvent): { featureId: string; edgeId: number; distance: number } | null {
+  function nearestEdge(event: PointerEvent): { featureId: string; edgeId: number; distance: number; anchor: Vec3 } | null {
     const rect = renderer.domElement.getBoundingClientRect();
     const click = new THREE.Vector2(event.clientX - rect.left, event.clientY - rect.top);
-    let best: { featureId: string; edgeId: number; distance: number } | null = null;
+    let best: { featureId: string; edgeId: number; distance: number; anchor: Vec3 } | null = null;
     for (const body of bodies) {
       const positions = body.edgePositions;
       for (let index = 0; index < body.edgeIds.length; index += 1) {
-        const a = screenOf([positions[index * 6], positions[index * 6 + 1], positions[index * 6 + 2]]);
-        const b = screenOf([positions[index * 6 + 3], positions[index * 6 + 4], positions[index * 6 + 5]]);
+        const ax = positions[index * 6];
+        const ay = positions[index * 6 + 1];
+        const az = positions[index * 6 + 2];
+        const bx = positions[index * 6 + 3];
+        const by = positions[index * 6 + 4];
+        const bz = positions[index * 6 + 5];
+        const a = screenOf([ax, ay, az]);
+        const b = screenOf([bx, by, bz]);
         if (!a || !b) continue;
         const distance = pointSegmentDistance(click, a, b);
-        if (!best || distance < best.distance) best = { featureId: body.featureId, edgeId: body.edgeIds[index], distance };
+        if (!best || distance < best.distance) {
+          best = { featureId: body.featureId, edgeId: body.edgeIds[index], distance, anchor: [(ax + bx) / 2, (ay + by) / 2, (az + bz) / 2] };
+        }
       }
     }
     return best && best.distance <= 10 ? best : null;
@@ -255,6 +274,23 @@ export function createViewport(host: HTMLElement, handlers: ViewportHandlers): V
       renderer.domElement.setPointerCapture(event.pointerId);
       return;
     }
+    const hit = raycastPointer(event)[0];
+    if (hit && handlers.tool() === "select") {
+      const group = hit.object.parent;
+      if (group instanceof THREE.Group && group.userData.featureId) {
+        const point = hit.point.clone();
+        bodyDrag = {
+          featureId: String(group.userData.featureId),
+          pointer: event.pointerId,
+          plane: dragPlane(point),
+          start: point,
+          group,
+        };
+        controls.enabled = false;
+        renderer.domElement.setPointerCapture(event.pointerId);
+        return;
+      }
+    }
     restore = {
       x: event.clientX,
       y: event.clientY,
@@ -264,13 +300,56 @@ export function createViewport(host: HTMLElement, handlers: ViewportHandlers): V
     };
   }
 
+  function raycastPointer(event: PointerEvent): THREE.Intersection[] {
+    const rect = renderer.domElement.getBoundingClientRect();
+    const ndc = new THREE.Vector2(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1);
+    raycaster.setFromCamera(ndc, active);
+    return raycaster.intersectObjects(meshes, false);
+  }
+
+  function dragPlane(point: THREE.Vector3): THREE.Plane {
+    const view = new THREE.Vector3();
+    active.getWorldDirection(view);
+    const axes = [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1)];
+    const normal = axes.reduce((best, axis) => (Math.abs(view.dot(axis)) > Math.abs(view.dot(best)) ? axis : best));
+    return new THREE.Plane().setFromNormalAndCoplanarPoint(normal, point);
+  }
+
+  function planeHit(event: PointerEvent, plane: THREE.Plane): THREE.Vector3 | null {
+    const rect = renderer.domElement.getBoundingClientRect();
+    const ndc = new THREE.Vector2(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1);
+    raycaster.setFromCamera(ndc, active);
+    const point = new THREE.Vector3();
+    return raycaster.ray.intersectPlane(plane, point);
+  }
+
   function onPointerMove(event: PointerEvent) {
+    if (bodyDrag && event.pointerId === bodyDrag.pointer) {
+      const point = planeHit(event, bodyDrag.plane);
+      if (!point) return;
+      bodyDrag.group.position.copy(point.sub(bodyDrag.start));
+      const moved = bodyDrag.group.position;
+      handlers.onLabel({ text: `${moved.x.toFixed(1)}, ${moved.y.toFixed(1)}, ${moved.z.toFixed(1)} mm`, x: event.clientX - renderer.domElement.getBoundingClientRect().left, y: event.clientY - renderer.domElement.getBoundingClientRect().top });
+      return;
+    }
     if (!drag || event.pointerId !== drag.pointer) return;
     const uv = planePoint(event);
     if (uv) updateDraft(uv);
   }
 
   function onPointerUp(event: PointerEvent) {
+    if (bodyDrag && event.pointerId === bodyDrag.pointer) {
+      const delta = bodyDrag.group.position;
+      const featureId = bodyDrag.featureId;
+      const moved: Vec3 = [delta.x, delta.y, delta.z];
+      bodyDrag.group.position.set(0, 0, 0);
+      bodyDrag = null;
+      controls.enabled = true;
+      handlers.onLabel(null);
+      if (Math.hypot(...moved) >= 0.4) handlers.onMoveBody(featureId, moved);
+      else if (handlers.tool() === "select") pick(event);
+      return;
+    }
     if (drag && event.pointerId === drag.pointer) {
       commitDrag(planePoint(event) ?? drag.start);
       drag = null;
@@ -301,7 +380,7 @@ export function createViewport(host: HTMLElement, handlers: ViewportHandlers): V
     const delta = clock.getDelta();
     const tool = handlers.tool();
     syncMouse(tool);
-    renderer.domElement.style.cursor = drawingTool(tool) ? "crosshair" : "default";
+    renderer.domElement.style.cursor = bodyDrag ? "move" : drawingTool(tool) ? "crosshair" : "default";
     if (helper.animating) {
       helper.update(delta);
       controls.target.copy(helper.center);
@@ -339,6 +418,8 @@ export function createViewport(host: HTMLElement, handlers: ViewportHandlers): V
       clearGroup(bodyGroup);
       meshes = [];
       for (const body of next) {
+        const group = new THREE.Group();
+        group.userData = { featureId: body.featureId };
         const geometry = new THREE.BufferGeometry();
         geometry.setAttribute("position", new THREE.BufferAttribute(body.positions, 3));
         geometry.setAttribute("normal", new THREE.BufferAttribute(body.normals, 3));
@@ -355,23 +436,23 @@ export function createViewport(host: HTMLElement, handlers: ViewportHandlers): V
         });
         const mesh = new THREE.Mesh(geometry, material);
         mesh.userData = { featureId: body.featureId, faceGroups: body.faceGroups };
-        bodyGroup.add(mesh);
+        group.add(mesh);
         meshes.push(mesh);
 
         if (body.edgePositions.length > 0) {
           const edges = new THREE.BufferGeometry();
           edges.setAttribute("position", new THREE.BufferAttribute(body.edgePositions, 3));
-          bodyGroup.add(new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: selected ? 0xf0d78c : 0x7a756c })));
+          group.add(new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: selected ? 0xf0d78c : 0x7a756c })));
         }
 
         if (selection?.kind === "face" && selection.featureId === body.featureId) {
-          const group = body.faceGroups.find((item) => item.faceId === selection.faceId);
-          if (group) {
+          const faceGroup = body.faceGroups.find((item) => item.faceId === selection.faceId);
+          if (faceGroup) {
             const face = new THREE.BufferGeometry();
             face.setAttribute("position", new THREE.BufferAttribute(body.positions, 3));
             face.setAttribute("normal", new THREE.BufferAttribute(body.normals, 3));
-            face.setIndex(new THREE.BufferAttribute(body.indices.slice(group.start, group.start + group.count), 1));
-            bodyGroup.add(new THREE.Mesh(face, new THREE.MeshStandardMaterial({
+            face.setIndex(new THREE.BufferAttribute(body.indices.slice(faceGroup.start, faceGroup.start + faceGroup.count), 1));
+            group.add(new THREE.Mesh(face, new THREE.MeshStandardMaterial({
               color: 0xf0d78c,
               emissive: 0x8a6d22,
               roughness: 0.3,
@@ -392,9 +473,10 @@ export function createViewport(host: HTMLElement, handlers: ViewportHandlers): V
           if (points.length > 0) {
             const geometry = new THREE.BufferGeometry();
             geometry.setAttribute("position", new THREE.Float32BufferAttribute(points, 3));
-            bodyGroup.add(new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({ color: 0xfff1b8 })));
+            group.add(new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({ color: 0xfff1b8 })));
           }
         }
+        bodyGroup.add(group);
       }
     },
     setSketches(segments) {
@@ -507,10 +589,13 @@ function makeAxes(): THREE.LineSegments {
 function buildPlanes(group: THREE.Group) {
   const geometry = new THREE.PlaneGeometry(90, 90);
   const xy = new THREE.Mesh(geometry, planeMaterial());
+  xy.userData = { plane: "XY" };
   const xz = new THREE.Mesh(geometry, planeMaterial());
   xz.rotation.x = -Math.PI / 2;
+  xz.userData = { plane: "XZ" };
   const yz = new THREE.Mesh(geometry, planeMaterial());
   yz.rotation.y = Math.PI / 2;
+  yz.userData = { plane: "YZ" };
   group.add(xy, xz, yz);
 }
 
@@ -521,12 +606,20 @@ function planeMaterial(): THREE.MeshBasicMaterial {
 function clearGroup(group: THREE.Group) {
   for (const child of [...group.children]) {
     group.remove(child);
-    if (child instanceof THREE.Mesh || child instanceof THREE.Line || child instanceof THREE.LineSegments) {
-      child.geometry.dispose();
-      const material = child.material;
-      if (Array.isArray(material)) material.forEach((item) => item.dispose());
-      else material.dispose();
-    }
+    disposeObject(child);
+  }
+}
+
+function disposeObject(child: THREE.Object3D) {
+  if (child instanceof THREE.Group) {
+    for (const nested of [...child.children]) disposeObject(nested);
+    return;
+  }
+  if (child instanceof THREE.Mesh || child instanceof THREE.Line || child instanceof THREE.LineSegments) {
+    child.geometry.dispose();
+    const material = child.material;
+    if (Array.isArray(material)) material.forEach((item) => item.dispose());
+    else material.dispose();
   }
 }
 

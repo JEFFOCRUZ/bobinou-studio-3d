@@ -1,7 +1,11 @@
+import { useState } from "react";
+import { uid } from "../cad/id";
+import { loadCadFont, textProfiles } from "../cad/textOutline";
 import { featureLabel } from "../cad/labels";
 import { findFeature } from "../cad/project";
 import type { Feature, FeatureError, SketchEntity } from "../cad/types";
-import { useEditor } from "../store/editor";
+import { lastBodyId, useEditor } from "../store/editor";
+import { Button } from "./ui/button";
 
 const noErrors: FeatureError[] = [];
 import { CreatePanel } from "./CreatePanel";
@@ -63,8 +67,8 @@ function SelectionProperties() {
 
   return (
     <div className="flex flex-col gap-3">
-      {selection.kind === "face" ? <p className="text-xs text-gold">Face selecionada. As cotas abaixo editam o sólido.</p> : null}
-      {selection.kind === "edge" ? <p className="text-xs text-gold">Aresta selecionada. O filete desta versão atua no sólido inteiro.</p> : null}
+      {selection.kind === "face" ? <p className="text-xs text-gold">Face selecionada. Arraste a peça para movê-la.</p> : null}
+      {selection.kind === "edge" ? <EdgeAction anchor={selection.anchor} featureId={selection.featureId} /> : null}
       <FeatureFields feature={feature} onChange={(patch) => updateFeature(feature.id, patch)} />
       {error ? <p className="text-xs text-danger">{error.message}</p> : null}
     </div>
@@ -168,6 +172,51 @@ function FeatureFields({ feature, onChange }: { feature: Feature; onChange: (pat
       </div>
     );
   }
+  if (feature.type === "text") {
+    return (
+      <div className="flex flex-col gap-2">
+        <NumberField
+          label="Altura"
+          value={feature.size}
+          min={0.5}
+          onCommit={(size) => {
+            void loadCadFont().then((font) => {
+              const profiles = textProfiles(font, feature.text, size, feature.position);
+              onChange({ size, outers: profiles.outers, holes: profiles.holes });
+            });
+          }}
+        />
+        <NumberField label="Profundidade" value={feature.depth} min={0.05} onCommit={(depth) => onChange({ depth })} />
+      </div>
+    );
+  }
   if (feature.type === "boolean") return <p className="text-sm text-muted">Operação {feature.operation} entre dois sólidos. Exclua este recurso para restaurar os corpos.</p>;
   return null;
+}
+
+function EdgeAction({ anchor, featureId }: { anchor: [number, number, number]; featureId: string }) {
+  const addFeature = useEditor((state) => state.addFeature);
+  const [radius, setRadius] = useState("1.5");
+  const targetId = featureId || lastBodyId();
+
+  function apply(kind: "fillet" | "chamfer") {
+    const value = Number(radius.replace(",", "."));
+    if (!targetId || !Number.isFinite(value) || value <= 0) return;
+    addFeature(
+      kind === "fillet"
+        ? { type: "fillet", id: uid(), name: "Borda", targetId, radius: value, anchor }
+        : { type: "chamfer", id: uid(), name: "Chanfro", targetId, distance: value, anchor },
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-2 rounded-md border border-gold/30 bg-gold/5 p-2">
+      <p className="text-xs text-gold">Borda selecionada. O raio vale só para esta aresta.</p>
+      <NumberField label="Raio" value={Number(radius.replace(",", ".")) || 1.5} min={0.1} testId="edge-radius" onCommit={(value) => setRadius(String(value))} />
+      <div className="grid grid-cols-2 gap-1">
+        <Button type="button" variant="gold" data-testid="round-edge" onClick={() => apply("fillet")}>Arredondar</Button>
+        <Button type="button" variant="line" data-testid="chamfer-edge" onClick={() => apply("chamfer")}>Chanfrar</Button>
+      </div>
+    </div>
+  );
 }

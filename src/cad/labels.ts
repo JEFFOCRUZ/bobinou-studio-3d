@@ -24,9 +24,11 @@ export function featureLabel(feature: Feature): string {
     case "transform":
       return "Mover / girar";
     case "fillet":
-      return `Filete ${trim(feature.radius)} mm`;
+      return feature.anchor ? `Borda ${trim(feature.radius)} mm` : `Bordas ${trim(feature.radius)} mm`;
     case "chamfer":
-      return `Chanfro ${trim(feature.distance)} mm`;
+      return feature.anchor ? `Chanfro ${trim(feature.distance)} mm` : `Chanfros ${trim(feature.distance)} mm`;
+    case "text":
+      return `Texto “${feature.text}”`;
   }
 }
 

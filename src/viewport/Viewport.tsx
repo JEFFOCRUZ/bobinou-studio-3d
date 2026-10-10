@@ -28,6 +28,13 @@ export function Viewport() {
     onCircle: (value) => useEditor.getState().addSketchEntity(useEditor.getState().plane, { kind: "circle", ...value }),
     onLine: (value) => useEditor.getState().addSketchEntity(useEditor.getState().plane, { kind: "line", ...value }),
     onLabel: setLabel,
+    onMoveBody: (featureId, delta) => useEditor.getState().moveBody(featureId, delta),
+    onSketchPlane: (next) => {
+      const editor = useEditor.getState();
+      editor.setPlane(next);
+      editor.setTool("rectangle");
+      editor.flash(`Esboço no plano ${next}. Arraste na grade para desenhar.`);
+    },
   };
 
   useEffect(() => {
@@ -70,6 +77,17 @@ export function Viewport() {
           {label.text}
         </div>
       ) : null}
+      {isDrawing(tool) ? (
+        <div className="absolute left-3 top-3 z-10 max-w-sm rounded-md border border-gold/40 bg-ink/90 px-3 py-2 text-xs text-paper">
+          Esboço no plano {plane}. Arraste na grade ou use as medidas à direita. Clique em Extrudar quando o perfil fechar.
+        </div>
+      ) : (
+        <div className="absolute left-3 top-3 z-10 flex flex-wrap gap-1">
+          <ViewButton testId="start-sketch" label="Novo esboço" onClick={() => { useEditor.getState().setTool("rectangle"); useEditor.getState().flash("Esboço aberto. Arraste na grade ou preencha as medidas."); }} />
+          <ViewButton testId="start-text" label="Texto" onClick={() => useEditor.getState().setTool("text")} />
+          <ViewButton testId="start-edge" label="Bordas" onClick={() => useEditor.getState().setTool("fillet")} />
+        </div>
+      )}
       <div className="absolute bottom-3 left-3 z-10 flex flex-wrap gap-1">
         <ViewButton testId="view-front" label="Frente" onClick={() => apiRef.current?.setView("front")} />
         <ViewButton testId="view-top" label="Topo" onClick={() => apiRef.current?.setView("top")} />
@@ -89,7 +107,7 @@ export function Viewport() {
       {kernel.phase === "ready" && (model?.bodies.length ?? 0) === 0 && !isDrawing(tool) ? (
         <div className="pointer-events-none absolute bottom-16 left-1/2 w-[min(100%-2rem,28rem)] -translate-x-1/2 text-center">
           <p className="text-sm text-paper/90">Nenhum sólido no espaço.</p>
-          <p className="mt-1 text-xs text-muted">Desenhe um retângulo, extrude o perfil e abra um furo passante. A grade está em milímetros.</p>
+          <p className="mt-1 text-xs text-muted">Clique em Novo esboço e arraste na grade, ou clique num plano colorido. A grade está em milímetros.</p>
         </div>
       ) : null}
       {kernel.phase === "loading" ? (

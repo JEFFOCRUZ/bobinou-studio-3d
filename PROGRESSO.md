@@ -54,6 +54,10 @@ Abra http://127.0.0.1:4317. O próximo incremento deve ser um item do `ROADMAP.m
 
 Se a sessão cair no meio de uma operação: o último commit compilável é a referência. Não deixe o worker e o `rebuild.ts` divergirem — os dois importam a mesma função.
 
+## Uso direto
+
+Novo esboço, Texto e Bordas ficam no canto do viewport, além da barra. Clicar num plano colorido abre o esboço. Arrastar a peça move o sólido. Clicar numa aresta permite arredondar ou chanfrar só aquela borda. O texto usa a fonte Lato e pode gravar, fazer relevo ou ficar solto.
+
 ## Viewport
 
 O sólido e a grade chegaram a ficar invisíveis: o centro da tela era `#000000`, embora o volume B-Rep e o STL estivessem corretos. Causa: no Three.js r170+ o tone mapping ACES compõe um alvo interno sobre o canvas inteiro. `ViewHelper.render()` chama `renderer.render()` de novo e essa composição substituía a cena por um quadro preto, restando só o gizmo. O passe do gizmo agora desliga o tone mapping e o auto clear. Conferido no Chrome em http://127.0.0.1:4317: grade e eixos visíveis; cubo 20 mm iluminado; placa 60 × 40 × 5 mm com furo Ø6 mm visível em isométrica, topo e frente; barra `60,0 × 40,0 × 5,0 mm` e `11.858,63 mm³`.

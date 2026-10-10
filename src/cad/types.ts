@@ -119,6 +119,8 @@ export type FilletFeature = {
   name: string;
   targetId: string;
   radius: number;
+  /** Midpoint of the edge to round. Absent means every edge. */
+  anchor?: Vec3;
 };
 
 export type ChamferFeature = {
@@ -127,6 +129,22 @@ export type ChamferFeature = {
   name: string;
   targetId: string;
   distance: number;
+  anchor?: Vec3;
+};
+
+export type TextFeature = {
+  type: "text";
+  id: string;
+  name: string;
+  text: string;
+  size: number;
+  depth: number;
+  plane: PlaneId;
+  position: [number, number];
+  operation: "new" | "add" | "cut";
+  targetId?: string;
+  outers: [number, number][][];
+  holes: [number, number][][];
 };
 
 export type Feature =
@@ -139,7 +157,8 @@ export type Feature =
   | BooleanFeature
   | TransformFeature
   | FilletFeature
-  | ChamferFeature;
+  | ChamferFeature
+  | TextFeature;
 
 export type ProjectFile = {
   version: typeof PROJECT_VERSION;
@@ -180,7 +199,7 @@ export type Selection =
   | { kind: "feature"; featureId: string }
   | { kind: "entity"; featureId: string; entityId: string }
   | { kind: "face"; featureId: string; faceId: number }
-  | { kind: "edge"; featureId: string; edgeId: number };
+  | { kind: "edge"; featureId: string; edgeId: number; anchor: Vec3 };
 
 export type Tool =
   | "select"
@@ -196,7 +215,8 @@ export type Tool =
   | "cut"
   | "move"
   | "fillet"
-  | "chamfer";
+  | "chamfer"
+  | "text";
 
 export type EvalResult = {
   bbox: BBox | null;

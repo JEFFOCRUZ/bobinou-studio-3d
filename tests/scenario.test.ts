@@ -1,5 +1,8 @@
+import { readFileSync } from "node:fs";
+import { parse } from "opentype.js";
 import { beforeAll, describe, expect, it } from "vitest";
 import { evaluateProject, projectToSTEP, projectToSTL } from "../src/cad/kernel/rebuild";
+import { textProfiles, type CadFont } from "../src/cad/textOutline";
 import { analyzeSTL, stampStlHeader } from "../src/cad/stl";
 import type { ProjectFile, Vec3 } from "../src/cad/types";
 import { initKernel } from "./kernel";
@@ -198,6 +201,30 @@ describe("operações CAD", () => {
     );
     expect(chamfer.errors).toEqual([]);
     expect(chamfer.volume).toBeLessThan(4000);
+  });
+
+  it("arredonda só a borda clicada e grava um texto", () => {
+    const font = parse(readFileSync(new URL("../src/cad/fonts/Lato-Regular.ttf", import.meta.url))) as CadFont;
+    const profiles = textProfiles(font, "A", 8, [0, 0]);
+    const edge = evaluateProject(
+      project([
+        { type: "box", id: "box", name: "Cubo", width: 20, depth: 20, height: 10, position: [0, 0, 0], rotation: [0, 0, 0] },
+        { type: "fillet", id: "fillet", name: "Borda", targetId: "box", radius: 1, anchor: [0, -10, 0] },
+      ]),
+    );
+    expect(edge.errors).toEqual([]);
+    expect(edge.volume).toBeLessThan(4000);
+    expect(edge.volume).toBeGreaterThan(3980);
+
+    const engraved = evaluateProject(
+      project([
+        { type: "box", id: "box", name: "Placa", width: 60, depth: 40, height: 5, position: [0, 0, 0], rotation: [0, 0, 0] },
+        { type: "text", id: "text", name: "Texto", text: "A", size: 8, depth: 1, plane: "XY", position: [0, 0], operation: "cut", targetId: "box", outers: profiles.outers, holes: profiles.holes },
+      ]),
+    );
+    expect(engraved.errors).toEqual([]);
+    expect(engraved.volume).toBeLessThan(60 * 40 * 5);
+    expect(engraved.volume).toBeGreaterThan(60 * 40 * 5 - 80);
   });
 
   it("recusa extrusão sem perfil e mantém o restante do modelo", () => {

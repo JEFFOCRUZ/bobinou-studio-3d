@@ -2,6 +2,7 @@ import {
   draw,
   drawCircle,
   drawRectangle,
+  type EdgeFinder,
   makeBaseBox,
   makeCompound,
   makeCylinder,
@@ -29,9 +30,11 @@ import type {
   RectangleEntity,
   SketchFeature,
   SphereFeature,
+  TextFeature,
   TransformFeature,
   Vec3,
 } from "../types";
+import { pointInLoop } from "../textOutline";
 
 const DISPLAY_MESH = { tolerance: 0.08, angularTolerance: 0.22 };
 const EXPORT_MESH = { tolerance: 0.02, angularTolerance: 0.12, binary: true as const };
@@ -80,6 +83,21 @@ function extrudeCircle(entity: CircleEntity, sketch: SketchFeature, distance: nu
   if (entity.radius <= 0) throw new Error("O círculo precisa de um raio positivo.");
   const drawing = drawCircle(entity.radius).translate(entity.cx, entity.cy);
   return extrudeDrawing(drawing, sketch, distance, direction);
+}
+
+function cleanLoop(loop: [number, number][]): [number, number][] {
+  const cleaned: [number, number][] = [];
+  for (const point of loop) {
+    const previous = cleaned.at(-1);
+    if (previous && Math.hypot(point[0] - previous[0], point[1] - previous[1]) < 0.05) continue;
+    cleaned.push(point);
+  }
+  if (cleaned.length > 3) {
+    const first = cleaned[0];
+    const last = cleaned.at(-1)!;
+    if (Math.hypot(first[0] - last[0], first[1] - last[1]) < 0.05) cleaned.pop();
+  }
+  return cleaned;
 }
 
 function extrudeLoop(loop: [number, number][], sketch: SketchFeature, distance: number, direction: Vec3): Shape3D {
@@ -187,7 +205,40 @@ function applyFillet(bodies: Body[], feature: FilletFeature | ChamferFeature): v
   const target = lastBody(bodies, feature.targetId);
   const amount = feature.type === "fillet" ? feature.radius : feature.distance;
   if (amount <= 0) throw new Error("O raio deve ser maior que zero.");
-  target.shape = feature.type === "fillet" ? target.shape.fillet(amount) : target.shape.chamfer(amount);
+  const filter = feature.anchor
+    ? (finder: EdgeFinder) => finder.near(feature.anchor as Vec3, 0.75)
+    : undefined;
+  target.shape = feature.type === "fillet" ? target.shape.fillet(amount, filter) : target.shape.chamfer(amount, filter);
+  target.featureIds.push(feature.id);
+}
+
+function applyText(bodies: Body[], feature: TextFeature): void {
+  const text = feature.text.trim();
+  if (!text) throw new Error("Digite o texto.");
+  if (feature.size <= 0 || feature.depth <= 0) throw new Error("Altura e profundidade do texto devem ser maiores que zero.");
+  const profiles = { outers: feature.outers, holes: feature.holes };
+  if (profiles.outers.length === 0) throw new Error("Esse texto não gerou contorno.");
+  const sketch: SketchFeature = { type: "sketch", id: feature.id, name: feature.name, plane: feature.plane, origin: [0, 0, 0], entities: [] };
+  const direction = planeNormal(feature.plane, 1);
+  let shape: Shape3D | null = null;
+  for (const outer of profiles.outers) {
+    let letter = extrudeLoop(cleanLoop(outer), sketch, feature.depth, direction);
+    for (const hole of profiles.holes) {
+      if (!pointInLoop(hole[0], outer)) continue;
+      letter = letter.cut(extrudeLoop(cleanLoop(hole), sketch, feature.depth, direction));
+    }
+    shape = shape ? shape.fuse(letter) : letter;
+  }
+  if (!shape) throw new Error("Esse texto não gerou contorno.");
+  if (feature.operation === "new" || bodies.length === 0) {
+    bodies.push({ featureId: feature.id, name: feature.name, featureIds: [feature.id], shape });
+    return;
+  }
+  const target = lastBody(bodies, feature.targetId);
+  const { max } = projectBBox(target.shape.boundingBox.bounds, direction);
+  const lift = feature.operation === "cut" ? max - feature.depth : max;
+  shape = shape.translate(scale(direction, lift));
+  target.shape = feature.operation === "cut" ? target.shape.cut(shape) : target.shape.fuse(shape);
   target.featureIds.push(feature.id);
 }
 
@@ -243,6 +294,9 @@ export function buildProject(project: ProjectFile): Build {
         case "fillet":
         case "chamfer":
           applyFillet(bodies, feature);
+          break;
+        case "text":
+          applyText(bodies, feature);
           break;
         default:
           break;

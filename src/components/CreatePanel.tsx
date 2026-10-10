@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { uid } from "../cad/id";
+import { loadCadFont, textProfiles } from "../cad/textOutline";
 import type { ExtrudeOp, PlaneId, Tool } from "../cad/types";
 import { parseMm } from "../lib/format";
 import { lastBodyId, ORIGIN, useEditor } from "../store/editor";
@@ -17,6 +18,7 @@ export function CreatePanel({ tool }: { tool: Tool }) {
   if (tool === "move") return <MoveForm />;
   if (tool === "fillet") return <EdgeForm kind="fillet" />;
   if (tool === "chamfer") return <EdgeForm kind="chamfer" />;
+  if (tool === "text") return <TextForm />;
   return null;
 }
 
@@ -391,11 +393,85 @@ function EdgeForm({ kind }: { kind: "fillet" | "chamfer" }) {
         );
       }}
     >
-      <p className="text-xs text-muted">Aplica em todas as arestas do último sólido. Raios grandes podem falhar.</p>
+      <p className="text-xs text-muted">Arredonda ou corta todas as bordas do sólido. Para uma borda só, clique nela com Selecionar e use o painel.</p>
       <Field label={kind === "fillet" ? "Raio" : "Distância"} value={amount} onChange={setAmount} />
       <Button type="submit" variant="gold" disabled={!targetId} data-testid="create-feature">
-        {kind === "fillet" ? "Aplicar filete" : "Aplicar chanfro"}
+        {kind === "fillet" ? "Arredondar bordas" : "Chanfrar bordas"}
       </Button>
+    </form>
+  );
+}
+
+function TextForm() {
+  const addFeature = useEditor((state) => state.addFeature);
+  const plane = useEditor((state) => state.plane);
+  const [text, setText] = useState("BOBINOU");
+  const [size, setSize] = useState("8");
+  const [depth, setDepth] = useState("1");
+  const [x, setX] = useState("0");
+  const [y, setY] = useState("0");
+  const [operation, setOperation] = useState<"cut" | "add" | "new">("cut");
+  const [error, setError] = useState("");
+  const targetId = lastBodyId();
+
+  return (
+    <form
+      className="flex flex-col gap-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const height = parseMm(size);
+        const thickness = parseMm(depth);
+        const position = pair(x, y);
+        if (!text.trim() || height == null || thickness == null || !position || height <= 0 || thickness <= 0) {
+          setError("Informe o texto, a altura e a profundidade.");
+          return;
+        }
+        if (operation !== "new" && !targetId) {
+          setError("Crie um sólido antes de gravar ou relevar.");
+          return;
+        }
+        setError("");
+        void loadCadFont().then((font) => {
+          const profiles = textProfiles(font, text, height, position);
+          if (profiles.outers.length === 0) {
+            setError("Esse texto não gerou contorno.");
+            return;
+          }
+          addFeature({
+            type: "text",
+            id: uid(),
+            name: "Texto",
+            text: text.trim(),
+            size: height,
+            depth: thickness,
+            plane,
+            position,
+            operation: operation === "new" || !targetId ? "new" : operation,
+            targetId: operation === "new" ? undefined : targetId,
+            outers: profiles.outers,
+            holes: profiles.holes,
+          });
+        });
+      }}
+    >
+      <p className="text-xs leading-relaxed text-muted">Texto em milímetros no plano {plane}. Gravar corta a face de cima. Relevo acrescenta.</p>
+      <label className="flex flex-col gap-1 text-[10px] uppercase tracking-[0.16em] text-muted">
+        Texto
+        <input data-testid="input-text" value={text} onChange={(event) => setText(event.target.value)} className="h-9 rounded-md border border-line bg-ink px-2 font-sans text-sm normal-case tracking-normal text-paper outline-none focus:border-gold" />
+      </label>
+      <div className="grid grid-cols-2 gap-2">
+        <Field label="Altura" value={size} onChange={setSize} />
+        <Field label="Profundidade" value={depth} onChange={setDepth} />
+        <Field label="Centro X" value={x} onChange={setX} />
+        <Field label="Centro Y" value={y} onChange={setY} />
+      </div>
+      <div className="grid grid-cols-3 gap-1">
+        <Toggle active={operation === "cut"} onClick={() => setOperation("cut")} label="Gravar" />
+        <Toggle active={operation === "add"} onClick={() => setOperation("add")} label="Relevo" />
+        <Toggle active={operation === "new"} onClick={() => setOperation("new")} label="Solto" />
+      </div>
+      {error ? <p className="text-xs text-danger">{error}</p> : null}
+      <Button type="submit" variant="gold" data-testid="create-feature">Colocar texto</Button>
     </form>
   );
 }

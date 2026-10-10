@@ -13,6 +13,7 @@ import {
   Spline,
   Square,
   Triangle,
+  Type,
   type LucideIcon,
 } from "lucide-react";
 import type { Tool } from "../cad/types";
@@ -45,8 +46,9 @@ const GROUPS: { title: string; tools: { id: Tool; label: string; icon: LucideIco
       { id: "fuse", label: "Unir", icon: Combine },
       { id: "cut", label: "Subtrair", icon: Scissors },
       { id: "move", label: "Mover", icon: Move3d },
-      { id: "fillet", label: "Filete", icon: Spline },
+      { id: "fillet", label: "Bordas", icon: Spline },
       { id: "chamfer", label: "Chanfro", icon: Triangle },
+      { id: "text", label: "Texto", icon: Type },
     ],
   },
 ];
