@@ -38,6 +38,7 @@ function SketchForm({ tool }: { tool: "rectangle" | "circle" | "line" }) {
   const plane = useEditor((state) => state.plane);
   const setPlane = useEditor((state) => state.setPlane);
   const addSketchEntity = useEditor((state) => state.addSketchEntity);
+  const finishSketch = useEditor((state) => state.finishSketch);
   const [width, setWidth] = useState(tool === "rectangle" ? "60" : "20");
   const [height, setHeight] = useState(tool === "rectangle" ? "40" : "10");
   const [x, setX] = useState("0");
@@ -151,6 +152,9 @@ function SketchForm({ tool }: { tool: "rectangle" | "circle" | "line" }) {
       <Button type="submit" variant="gold" data-testid="create-feature">
         Criar perfil
       </Button>
+      <Button type="button" variant="line" data-testid="finish-sketch-panel" onClick={() => finishSketch()}>
+        Concluir esboço
+      </Button>
     </form>
   );
 }
@@ -217,14 +221,14 @@ function ExtrudeForm() {
         </select>
       </label>
       <Field label="Distância" value={distance} onChange={setDistance} testId="input-distance" />
-      <p className="text-xs text-muted">A extrusão sobe a partir da placa. A peça não atravessa para baixo.</p>
+      <p className="text-xs text-muted">Face azul + seta de distância na viewport. A peça sobe a partir da placa.</p>
       <div className="grid grid-cols-3 gap-1">
         <Toggle active={operation === "new"} onClick={() => setOperation("new")} label="Novo" />
         <Toggle active={operation === "add"} onClick={() => setOperation("add")} label="Unir" />
         <Toggle active={operation === "cut"} onClick={() => setOperation("cut")} label="Cortar" />
       </div>
       {error ? <p className="text-xs text-danger">{error}</p> : null}
-      <p className="text-xs text-muted">Também dá para puxar: arraste para cima ou para baixo na área de modelagem.</p>
+      <p className="text-xs text-muted">Puxe na viewport (E) ou informe a distância aqui.</p>
       <Button type="submit" variant="gold" data-testid="create-feature">
         Extrudar
       </Button>
@@ -236,6 +240,10 @@ function HoleForm() {
   const plane = useEditor((state) => state.plane);
   const setPlane = useEditor((state) => state.setPlane);
   const addFeature = useEditor((state) => state.addFeature);
+  const holeDraft = useEditor((state) => state.holeDraft);
+  const updateHoleDraft = useEditor((state) => state.updateHoleDraft);
+  const commitHoleDraft = useEditor((state) => state.commitHoleDraft);
+  const cancelHoleDraft = useEditor((state) => state.cancelHoleDraft);
   const [diameter, setDiameter] = useState("6");
   const [x, setX] = useState("0");
   const [y, setY] = useState("0");
@@ -243,7 +251,20 @@ function HoleForm() {
   const [through, setThrough] = useState(true);
   const [error, setError] = useState("");
 
+  useEffect(() => {
+    if (!holeDraft) return;
+    setDiameter(String(holeDraft.diameter));
+    setX(String(holeDraft.position[0]));
+    setY(String(holeDraft.position[1]));
+    setDepth(String(holeDraft.depth));
+    setThrough(holeDraft.through);
+  }, [holeDraft]);
+
   function create() {
+    if (holeDraft) {
+      commitHoleDraft();
+      return;
+    }
     const targetId = lastBodyId();
     const size = parseMm(diameter);
     const position = pair(x, y);
@@ -270,6 +291,16 @@ function HoleForm() {
     });
   }
 
+  function syncDraftNumber(key: "diameter" | "depth" | "x" | "y", raw: string) {
+    const value = parseMm(raw);
+    if (value == null) return;
+    if (!holeDraft) return;
+    if (key === "x") updateHoleDraft({ position: [value, holeDraft.position[1]] });
+    else if (key === "y") updateHoleDraft({ position: [holeDraft.position[0], value] });
+    else if (key === "diameter") updateHoleDraft({ diameter: value });
+    else updateHoleDraft({ depth: value, through: false });
+  }
+
   return (
     <form
       className="flex flex-col gap-3"
@@ -278,22 +309,74 @@ function HoleForm() {
         create();
       }}
     >
-      <p className="text-xs text-muted">Furo cilíndrico. Passante atravessa todo o sólido alvo.</p>
-      <PlaneSwitch value={plane} onChange={(next: PlaneId) => setPlane(next)} />
-      <Field label="Diâmetro" value={diameter} onChange={setDiameter} testId="input-diameter" />
+      <p className="text-xs text-muted">
+        {holeDraft
+          ? "Preview vermelho na viewport. Arraste centro, Ø e profundidade — ou ajuste aqui."
+          : "Clique numa face na viewport, ou informe diâmetro e posição. Passante atravessa o sólido."}
+      </p>
+      {holeDraft ? null : <PlaneSwitch value={plane} onChange={(next: PlaneId) => setPlane(next)} />}
+      <Field
+        label="Diâmetro"
+        value={diameter}
+        onChange={(value) => {
+          setDiameter(value);
+          syncDraftNumber("diameter", value);
+        }}
+        testId="input-diameter"
+      />
       <div className="grid grid-cols-2 gap-2">
-        <Field label="Centro X" value={x} onChange={setX} testId="input-hole-x" />
-        <Field label="Centro Y" value={y} onChange={setY} testId="input-hole-y" />
+        <Field
+          label="Centro X"
+          value={x}
+          onChange={(value) => {
+            setX(value);
+            syncDraftNumber("x", value);
+          }}
+          testId="input-hole-x"
+        />
+        <Field
+          label="Centro Y"
+          value={y}
+          onChange={(value) => {
+            setY(value);
+            syncDraftNumber("y", value);
+          }}
+          testId="input-hole-y"
+        />
       </div>
       <label className="flex items-center gap-2 text-sm text-ink">
-        <input data-testid="hole-through" type="checkbox" checked={through} onChange={(event) => setThrough(event.target.checked)} />
+        <input
+          data-testid="hole-through"
+          type="checkbox"
+          checked={through}
+          onChange={(event) => {
+            setThrough(event.target.checked);
+            if (holeDraft) updateHoleDraft({ through: event.target.checked });
+          }}
+        />
         Passante
       </label>
-      {through ? null : <Field label="Profundidade" value={depth} onChange={setDepth} />}
+      {through ? null : (
+        <Field
+          label="Profundidade"
+          value={depth}
+          onChange={(value) => {
+            setDepth(value);
+            syncDraftNumber("depth", value);
+          }}
+        />
+      )}
       {error ? <p className="text-xs text-danger">{error}</p> : null}
-      <Button type="submit" variant="gold" data-testid="create-feature">
-        Criar furo
-      </Button>
+      <div className="flex gap-2">
+        {holeDraft ? (
+          <Button type="button" variant="line" onClick={() => cancelHoleDraft()}>
+            Cancelar
+          </Button>
+        ) : null}
+        <Button type="submit" variant="gold" data-testid="create-feature" className="flex-1">
+          {holeDraft ? "Confirmar furo" : "Criar furo"}
+        </Button>
+      </div>
     </form>
   );
 }
@@ -472,7 +555,7 @@ function SliceForm() {
   const targetId = selection?.featureId ?? bodyId;
   const defaultHeight = bbox ? ((bbox.min[2] + bbox.max[2]) / 2).toFixed(1) : "5";
   const [height, setHeight] = useState(defaultHeight);
-  const [keep, setKeep] = useState<"below" | "above">("below");
+  const [keep, setKeep] = useState<"below" | "above" | "both">("below");
 
   return (
     <form
@@ -484,11 +567,14 @@ function SliceForm() {
         sliceBody(targetId, value, keep);
       }}
     >
-      <p className="text-xs text-muted">Corta o sólido numa altura Z. Ideal para reduzir espessura ou separar a peça.</p>
+      <p className="text-xs text-muted">
+        Corta o sólido numa altura Z. “Dividir” mantém os dois corpos (como Dividir corpo).
+      </p>
       <Field label="Altura Z" value={height} onChange={setHeight} testId="input-slice-height" />
-      <div className="grid grid-cols-2 gap-1">
-        <Toggle active={keep === "below"} onClick={() => setKeep("below")} label="Manter abaixo" />
-        <Toggle active={keep === "above"} onClick={() => setKeep("above")} label="Manter acima" />
+      <div className="grid grid-cols-3 gap-1">
+        <Toggle active={keep === "below"} onClick={() => setKeep("below")} label="Abaixo" />
+        <Toggle active={keep === "above"} onClick={() => setKeep("above")} label="Acima" />
+        <Toggle active={keep === "both"} onClick={() => setKeep("both")} label="Dividir" />
       </div>
       {bbox ? (
         <p className="text-[11px] text-muted">
@@ -496,7 +582,7 @@ function SliceForm() {
         </p>
       ) : null}
       <Button type="submit" variant="gold" disabled={!targetId} data-testid="create-feature">
-        Cortar
+        {keep === "both" ? "Dividir corpo" : "Cortar"}
       </Button>
     </form>
   );

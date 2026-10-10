@@ -6,6 +6,7 @@ import { latestPullSketch } from "../cad/sketch";
 import { buildTemplate, type TemplateId, type TemplateParams } from "../cad/templates";
 import { parseObj } from "../cad/objImport";
 import { parse3mf } from "../cad/threeMfImport";
+import { placementFromFace } from "../cad/holePlace";
 import type { Feature, PlaneId, ProjectFile, RebuildResult, Selection, SketchEntity, SketchFeature, Tool, Vec3 } from "../cad/types";
 import { downloadProjectFile } from "../persistence/file";
 import { deleteStoredProject, restoreLastProject, setLastProjectId, upsertProject } from "../persistence/local";
@@ -22,6 +23,19 @@ type SketchDraft =
   | { kind: "polygon"; cx: number; cy: number; radius: number; sides: number }
   | { kind: "ellipse"; cx: number; cy: number; major: number; minor: number }
   | { kind: "arc"; cx: number; cy: number; radius: number; startAngle: number; endAngle: number };
+
+export type HoleDraft = {
+  targetId: string;
+  plane: PlaneId;
+  origin: Vec3;
+  position: [number, number];
+  diameter: number;
+  depth: number;
+  through: boolean;
+  direction: 1 | -1;
+  normal: Vec3;
+  anchor: Vec3;
+};
 
 type EditorState = {
   project: ProjectFile;
@@ -41,12 +55,18 @@ type EditorState = {
   accountOpen: boolean;
   panelOpen: boolean;
   contextMenu: ContextMenuState;
+  holeDraft: HoleDraft | null;
   confirm: { title: string; run: () => void } | null;
   setTool: (tool: Tool) => void;
   openContextMenu: (menu: ContextMenuState) => void;
   closeContextMenu: () => void;
   rotateBody: (featureId: string, degrees: number) => void;
-  sliceBody: (featureId: string, height: number, keep: "below" | "above") => void;
+  sliceBody: (featureId: string, height: number, keep: "below" | "above" | "both") => void;
+  beginHoleOnFace: (featureId: string, anchor: Vec3, normal: Vec3) => void;
+  updateHoleDraft: (patch: Partial<HoleDraft>) => void;
+  commitHoleDraft: () => void;
+  cancelHoleDraft: () => void;
+  finishSketch: () => void;
   importObjText: (source: string, fileName?: string) => void;
   importMeshFile: (buffer: ArrayBuffer, fileName: string) => void;
   setPlane: (plane: PlaneId) => void;
@@ -136,8 +156,15 @@ export const useEditor = create<EditorState>((set, get) => ({
   accountOpen: false,
   panelOpen: true,
   contextMenu: null,
+  holeDraft: null,
   confirm: null,
-  setTool: (tool) => set({ tool, panelOpen: tool === "select" ? get().panelOpen : true, contextMenu: null }),
+  setTool: (tool) =>
+    set({
+      tool,
+      panelOpen: tool === "select" ? get().panelOpen : true,
+      contextMenu: null,
+      ...(tool === "hole" ? {} : { holeDraft: null }),
+    }),
   openContextMenu: (contextMenu) => set({ contextMenu }),
   closeContextMenu: () => set({ contextMenu: null }),
   toggleWireframe: () => set((state) => ({ wireframe: !state.wireframe })),
@@ -345,12 +372,78 @@ export const useEditor = create<EditorState>((set, get) => ({
     get().addFeature({
       type: "slice",
       id: uid(),
-      name: "Corte de altura",
+      name: keep === "both" ? "Dividir corpo" : "Corte de altura",
       targetId: featureId,
       height,
       keep,
     });
-    get().flash(`Corte em Z = ${height.toFixed(1)} mm (${keep === "below" ? "manteve abaixo" : "manteve acima"}).`, "ok");
+    const label =
+      keep === "both" ? "dividiu em dois corpos" : keep === "below" ? "manteve abaixo" : "manteve acima";
+    get().flash(`Corte em Z = ${height.toFixed(1)} mm (${label}).`, "ok");
+  },
+  beginHoleOnFace: (featureId, anchor, normal) => {
+    const placed = placementFromFace(anchor, normal);
+    const draft: HoleDraft = {
+      targetId: featureId,
+      plane: placed.plane,
+      origin: placed.origin,
+      position: [Math.round(placed.position[0] * 10) / 10, Math.round(placed.position[1] * 10) / 10],
+      diameter: 6,
+      depth: 8,
+      through: true,
+      direction: placed.direction,
+      normal: placed.normal,
+      anchor: placed.anchor,
+    };
+    set({ holeDraft: draft, plane: placed.plane, panelOpen: true, tool: "hole" });
+    get().flash("Furo na face. Arraste o centro, o Ø ou a profundidade. Enter confirma.", "ok");
+  },
+  updateHoleDraft: (patch) => {
+    const current = get().holeDraft;
+    if (!current) return;
+    set({ holeDraft: { ...current, ...patch } });
+  },
+  commitHoleDraft: () => {
+    const draft = get().holeDraft;
+    if (!draft) return;
+    if (draft.diameter <= 0) {
+      get().flash("O diâmetro do furo deve ser maior que zero.", "error");
+      return;
+    }
+    if (!draft.through && draft.depth <= 0) {
+      get().flash("Informe a profundidade do furo.", "error");
+      return;
+    }
+    get().addFeature({
+      type: "hole",
+      id: uid(),
+      name: "Furo",
+      diameter: draft.diameter,
+      plane: draft.plane,
+      origin: draft.origin,
+      position: draft.position,
+      through: draft.through,
+      depth: draft.depth,
+      targetId: draft.targetId,
+      direction: draft.direction,
+    });
+    set({ holeDraft: null, tool: "select" });
+    get().flash(
+      draft.through
+        ? `Furo passante Ø${draft.diameter.toFixed(1)} mm.`
+        : `Furo Ø${draft.diameter.toFixed(1)} × ${draft.depth.toFixed(1)} mm.`,
+      "ok",
+    );
+  },
+  cancelHoleDraft: () => set({ holeDraft: null }),
+  finishSketch: () => {
+    const pull = latestPullSketch(get().project);
+    if (!pull) {
+      get().flash("Desenhe um perfil fechado antes de concluir o esboço.", "error");
+      return;
+    }
+    set({ tool: "extrude", panelOpen: true });
+    get().flash("Esboço concluído. Puxe a extrusão (E) arrastando para cima.", "ok");
   },
   importObjText: (source, fileName) => {
     try {

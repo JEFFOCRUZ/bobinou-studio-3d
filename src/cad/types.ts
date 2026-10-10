@@ -92,6 +92,8 @@ export type HoleFeature = {
   through: boolean;
   depth: number;
   targetId?: string;
+  /** Cut direction along the plane normal. Default 1. Use -1 when placing from an outward face. */
+  direction?: 1 | -1;
 };
 
 export type BoxFeature = {
@@ -234,14 +236,14 @@ export type TextFeature = {
   borderHole?: number;
 };
 
-/** Cut a solid with a horizontal plane at Z = height. */
+/** Cut a solid with a horizontal plane at Z = height. keep "both" = dividir corpo. */
 export type SliceFeature = {
   type: "slice";
   id: string;
   name: string;
   targetId: string;
   height: number;
-  keep: "below" | "above";
+  keep: "below" | "above" | "both";
 };
 
 /** Imported triangle mesh (OBJ/3MF). Not a B-Rep solid — move/rotate/scale/export STL only. */

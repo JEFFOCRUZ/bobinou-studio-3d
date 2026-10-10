@@ -34,6 +34,7 @@ export function Viewport() {
     onLine: (value) => useEditor.getState().addSketchEntity(useEditor.getState().plane, { kind: "line", ...value }),
     onLabel: setLabel,
     onMoveBody: (featureId, delta) => useEditor.getState().moveBody(featureId, delta),
+    onRotateBody: (featureId, degrees) => useEditor.getState().rotateBody(featureId, degrees),
     onSketchPlane: (next) => {
       const editor = useEditor.getState();
       editor.setPlane(next);
@@ -57,6 +58,38 @@ export function Viewport() {
       return feature?.type === "extrude" ? feature.distance : null;
     },
     onPullFace: (featureId, value, normal) => useEditor.getState().pullFace(featureId, value, normal),
+    holeDraft: () => useEditor.getState().holeDraft,
+    onBeginHole: (featureId, anchor, normal) => useEditor.getState().beginHoleOnFace(featureId, anchor, normal),
+    onUpdateHoleDraft: (patch) => useEditor.getState().updateHoleDraft(patch),
+    onCommitHole: () => useEditor.getState().commitHoleDraft(),
+    selectedBody: () => {
+      const state = useEditor.getState();
+      const selection = state.selection;
+      if (!selection || !state.model) return null;
+      const body =
+        state.model.bodies.find((item) => item.featureId === selection.featureId) ??
+        state.model.bodies.find((item) => item.featureIds.includes(selection.featureId));
+      if (!body || body.positions.length < 3) return null;
+      let minX = Infinity;
+      let minY = Infinity;
+      let minZ = Infinity;
+      let maxX = -Infinity;
+      let maxY = -Infinity;
+      let maxZ = -Infinity;
+      for (let i = 0; i < body.positions.length; i += 3) {
+        minX = Math.min(minX, body.positions[i]);
+        minY = Math.min(minY, body.positions[i + 1]);
+        minZ = Math.min(minZ, body.positions[i + 2]);
+        maxX = Math.max(maxX, body.positions[i]);
+        maxY = Math.max(maxY, body.positions[i + 1]);
+        maxZ = Math.max(maxZ, body.positions[i + 2]);
+      }
+      return {
+        featureId: body.featureId,
+        center: [(minX + maxX) / 2, (minY + maxY) / 2, (minZ + maxZ) / 2],
+        size: Math.max(maxX - minX, maxY - minY, maxZ - minZ, 10),
+      };
+    },
     sketchPoints: () => {
       const state = useEditor.getState();
       const points: [number, number][] = [];
@@ -198,6 +231,12 @@ export function Viewport() {
               useEditor.getState().flash("Ferramenta retângulo ativa. Arraste na grade ou preencha as medidas.");
             }}
           />
+          <ViewButton
+            testId="finish-sketch"
+            label="Concluir esboço"
+            title="Concluir esboço e extrudar (E)"
+            onClick={() => useEditor.getState().finishSketch()}
+          />
           <ViewButton testId="start-text" label="Texto" title="Texto (T)" onClick={() => useEditor.getState().setTool("text")} />
           <ViewButton testId="start-edge" label="Bordas" title="Arredondar aresta (F)" onClick={() => useEditor.getState().setTool("fillet")} />
           <ViewButton testId="template-keychain" label="Chaveiro" onClick={() => void useEditor.getState().applyTemplate("keychain")} />
@@ -280,11 +319,13 @@ function ViewButton({
 
 function contextMessage(tool: Tool, plane: PlaneId): string | null {
   if (tool === "text") return "Clique e arraste na placa para posicionar o texto. Ele fica sobre a face, sem atravessar para baixo.";
-  if (tool === "extrude") return "Puxe o perfil: arraste para cima ou para baixo. A altura fica editável na árvore.";
+  if (tool === "extrude") return "Puxe o perfil: face azul + seta de distância. Arraste para cima/baixo. Enter confirma.";
   if (tool === "fillet" || tool === "chamfer") return "Selecione uma aresta no sólido e confirme o raio no painel.";
-  if (tool === "move") return "Arraste o corpo selecionado. O esboço permanece no plano até você usar Mover.";
-  if (tool === "hole") return "Informe diâmetro e posição no painel, ou ajuste depois na árvore.";
-  if (isDrawing(tool)) return `Esboço no plano ${plane}. Arraste na grade. Esc cancela o comando.`;
+  if (tool === "move") return "Use o gizmo: setas X/Y/Z, losango no centro, arco para girar. Shift+arrastar sobe no Z.";
+  if (tool === "rotate") return "Arraste o arco do gizmo para girar no Z, ou use o painel (±90°).";
+  if (tool === "hole") return "Clique numa face para colocar o furo. Arraste o centro (azul), o Ø na borda e a seta de profundidade. Enter confirma.";
+  if (tool === "slice") return "Corta ou divide o corpo numa altura Z — mantenha abaixo, acima ou ambos.";
+  if (isDrawing(tool)) return `Esboço no plano ${plane}. Arraste na grade. Cotas ao vivo. Concluir esboço → Extrusão (E). Esc cancela.`;
   if (tool !== "select") return toolHint(tool);
   return null;
 }

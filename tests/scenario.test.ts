@@ -599,6 +599,42 @@ describe("operações CAD", () => {
     expect(result.bbox?.max[2]).toBeCloseTo(8, 1);
   });
 
+  it("divide o corpo em dois na altura Z", () => {
+    const result = evaluateProject(
+      project([
+        { type: "box", id: "box", name: "Cubo", width: 20, depth: 20, height: 20, position: [0, 0, 0], rotation: [0, 0, 0] },
+        { type: "slice", id: "split", name: "Dividir", targetId: "box", height: 8, keep: "both" },
+      ]),
+    );
+    expect(result.errors).toEqual([]);
+    expect(result.bodyCount).toBe(2);
+    expect(result.volume).toBeCloseTo(20 * 20 * 20, 0);
+  });
+
+  it("fura com direção para dentro da face", () => {
+    const result = evaluateProject(
+      project([
+        { type: "box", id: "box", name: "Cubo", width: 40, depth: 40, height: 20, position: [0, 0, 0], rotation: [0, 0, 0] },
+        {
+          type: "hole",
+          id: "hole",
+          name: "Furo",
+          diameter: 8,
+          plane: "XY",
+          origin: [0, 0, 0],
+          position: [0, 0],
+          through: false,
+          depth: 10,
+          targetId: "box",
+          direction: -1,
+        },
+      ]),
+    );
+    expect(result.errors).toEqual([]);
+    expect(result.bodyCount).toBe(1);
+    expect(result.volume).toBeLessThan(40 * 40 * 20);
+  });
+
   it("gera o modelo Pacifico editável a partir do 3MF embutido", async () => {
     const { templateFeatures } = await import("../src/cad/templates");
     const features = templateFeatures("pacifico", { scale: 0.5, rotZ: 90 });

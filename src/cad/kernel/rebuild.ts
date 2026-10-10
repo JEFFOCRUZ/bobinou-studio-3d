@@ -254,7 +254,7 @@ function lastBody(bodies: Body[], targetId?: string): Body {
 
 function holeCutter(feature: HoleFeature, target: Shape3D): Shape3D {
   if (feature.diameter <= 0) throw new Error("O diâmetro do furo deve ser maior que zero.");
-  const normal = planeNormal(feature.plane, 1);
+  const normal = planeNormal(feature.plane, feature.direction ?? 1);
   const anchor = planeToWorld(feature.plane, feature.origin, feature.position);
   if (feature.through) {
     const { min, max } = projectBBox(target.boundingBox.bounds, normal);
@@ -459,16 +459,34 @@ function applySlice(bodies: Body[], feature: SliceFeature): void {
   const cx = (min[0] + max[0]) / 2;
   const cy = (min[1] + max[1]) / 2;
   // makeBaseBox is centered on XY with bottom at Z=0.
-  if (feature.keep === "below") {
+  const aboveCutter = () => {
     const top = feature.height;
     const h = Math.max(max[2] - top, 0.05) + margin;
-    const cutter = makeBaseBox(w, d, h).translate([cx, cy, top]);
-    target.shape = target.shape.cut(cutter);
-  } else {
+    return makeBaseBox(w, d, h).translate([cx, cy, top]);
+  };
+  const belowCutter = () => {
     const bottom = feature.height;
     const h = Math.max(bottom - min[2], 0.05) + margin;
-    const cutter = makeBaseBox(w, d, h).translate([cx, cy, bottom - h]);
-    target.shape = target.shape.cut(cutter);
+    return makeBaseBox(w, d, h).translate([cx, cy, bottom - h]);
+  };
+  if (feature.keep === "both") {
+    const original = target.shape;
+    const below = original.cut(aboveCutter());
+    const above = original.cut(belowCutter());
+    target.shape = below;
+    target.featureIds.push(feature.id);
+    bodies.push({
+      featureId: `${feature.id}:above`,
+      name: `${target.name} (cima)`,
+      featureIds: [...target.featureIds.filter((id) => id !== feature.id), feature.id],
+      shape: above,
+    });
+    return;
+  }
+  if (feature.keep === "below") {
+    target.shape = target.shape.cut(aboveCutter());
+  } else {
+    target.shape = target.shape.cut(belowCutter());
   }
   target.featureIds.push(feature.id);
 }

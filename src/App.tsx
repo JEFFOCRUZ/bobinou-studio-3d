@@ -90,7 +90,13 @@ export default function App() {
       }
       const state = useEditor.getState();
       if (event.key === "Escape") {
+        if (state.holeDraft) state.cancelHoleDraft();
         state.setTool("select");
+        return;
+      }
+      if (event.key === "Enter" && state.holeDraft) {
+        event.preventDefault();
+        state.commitHoleDraft();
         return;
       }
       if (event.key === "Delete" || event.key === "Backspace") {

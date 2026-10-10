@@ -41,7 +41,7 @@ export const TOOL_META: ToolMeta[] = [
     group: "select",
     icon: MousePointer2,
     shortcut: "V",
-    hint: "Clique na mesa não desenha. Arraste a peça para mover; Shift+arrastar sobe/desce. Botão direito abre o menu.",
+    hint: "Gizmo X/Y/Z + arco de giro. Arraste a peça; Shift+arrastar sobe/desce. Botão direito abre o menu.",
   },
   {
     id: "line",
@@ -49,7 +49,7 @@ export const TOOL_META: ToolMeta[] = [
     group: "sketch",
     icon: Slash,
     shortcut: "L",
-    hint: "Desenhe uma linha no plano ativo ou informe as cotas.",
+    hint: "Desenhe uma linha no plano ativo ou informe as cotas. Depois: Concluir esboço.",
   },
   {
     id: "rectangle",
@@ -57,7 +57,7 @@ export const TOOL_META: ToolMeta[] = [
     group: "sketch",
     icon: Square,
     shortcut: "R",
-    hint: "Arraste na grade ou digite largura e altura em mm.",
+    hint: "Arraste na grade ou digite largura e altura em mm. Conclua o esboço para extrudar.",
   },
   {
     id: "circle",
@@ -65,7 +65,7 @@ export const TOOL_META: ToolMeta[] = [
     group: "sketch",
     icon: Circle,
     shortcut: "C",
-    hint: "Círculo pelo diâmetro no plano ativo.",
+    hint: "Círculo pelo diâmetro no plano ativo. Conclua o esboço para extrudar.",
   },
   {
     id: "arc",
@@ -101,7 +101,7 @@ export const TOOL_META: ToolMeta[] = [
     group: "build",
     icon: ArrowUpFromLine,
     shortcut: "E",
-    hint: "Puxe o perfil fechado. A altura fica editável na árvore.",
+    hint: "Puxe o perfil: face azul, seta e distância na viewport. Altura editável na árvore.",
   },
   {
     id: "revolve",
@@ -123,7 +123,7 @@ export const TOOL_META: ToolMeta[] = [
     group: "build",
     icon: CircleDot,
     shortcut: "H",
-    hint: "Furo cilíndrico no sólido ativo.",
+    hint: "Clique numa face: preview vermelho, mover centro, Ø e profundidade. Enter confirma.",
   },
   {
     id: "shell",
@@ -188,7 +188,7 @@ export const TOOL_META: ToolMeta[] = [
     group: "modify",
     icon: Move3d,
     shortcut: "M",
-    hint: "Arraste a peça. Segure Shift para subir/descer no Z.",
+    hint: "Gizmo estilo Shapr: setas X/Y/Z, losango e arco. Shift+arrastar = Z.",
   },
   {
     id: "rotate",
@@ -196,14 +196,14 @@ export const TOOL_META: ToolMeta[] = [
     group: "modify",
     icon: RotateCw,
     shortcut: "G",
-    hint: "Gira a peça ou o texto em torno do eixo Z (graus).",
+    hint: "Gire pelo arco do gizmo ou informe o ângulo no painel (±90°).",
   },
   {
     id: "slice",
-    label: "Cortar altura",
+    label: "Cortar / dividir",
     group: "modify",
     icon: Scissors,
-    hint: "Corta o sólido numa altura Z — escolha manter abaixo ou acima.",
+    hint: "Corta numa altura Z — manter abaixo, acima, ou dividir em dois corpos.",
   },
   {
     id: "mirror",

@@ -1,10 +1,12 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { ViewHelper } from "three/examples/jsm/helpers/ViewHelper.js";
-import { planeNormal, snapMm, worldToPlane } from "../cad/planes";
+import { planeToWorld, planeNormal, snapMm, worldToPlane } from "../cad/planes";
 import type { BBox, BodyMesh, PlaneId, Selection, Tool, Vec3 } from "../cad/types";
 import type { ProfileBounds } from "../cad/sketch";
 import type { PreviewSegment } from "../cad/preview";
+import type { HoleDraft } from "../store/editor";
+import { createTransformGizmo, pickGizmoHandle, placeGizmo, setGizmoVisible, type GizmoHandle } from "./transformGizmo";
 
 export type ViewName = "front" | "top" | "right" | "iso";
 
@@ -17,6 +19,7 @@ export type ViewportHandlers = {
   onLine: (value: { x1: number; y1: number; x2: number; y2: number }) => void;
   onLabel: (label: { text: string; x: number; y: number } | null) => void;
   onMoveBody: (featureId: string, delta: Vec3) => void;
+  onRotateBody: (featureId: string, degrees: number) => void;
   onSketchPlane: (plane: PlaneId) => void;
   onContextMenu: (payload: { x: number; y: number; featureId: string | null }) => void;
   pullInfo: () => { plane: PlaneId; bounds: ProfileBounds; distance: number } | null;
@@ -26,6 +29,11 @@ export type ViewportHandlers = {
   wireframe: () => boolean;
   extrudeDistance: (featureId: string) => number | null;
   onPullFace: (featureId: string, value: number, normal: Vec3) => void;
+  holeDraft: () => HoleDraft | null;
+  onBeginHole: (featureId: string, anchor: Vec3, normal: Vec3) => void;
+  onUpdateHoleDraft: (patch: Partial<HoleDraft>) => void;
+  onCommitHole: () => void;
+  selectedBody: () => { featureId: string; center: Vec3; size: number } | null;
 };
 
 type Drag = { kind: "rectangle" | "circle" | "line"; start: [number, number]; pointer: number };
@@ -43,6 +51,29 @@ type PullDrag = { pointer: number; startY: number; startDistance: number; mmPerP
 type TextDrag = { pointer: number };
 type FacePull = { pointer: number; featureId: string; startY: number; startDistance: number; mmPerPx: number; value: number; moved: boolean; normal: Vec3 };
 type ClickRestore = { x: number; y: number; position: THREE.Vector3; target: THREE.Vector3; up: THREE.Vector3 };
+type GizmoDrag = {
+  pointer: number;
+  handle: GizmoHandle;
+  featureId: string;
+  start: THREE.Vector3;
+  origin: THREE.Vector3;
+  mmPerPx: number;
+  startAngle: number;
+  startClientY: number;
+  total: THREE.Vector3;
+  totalRot: number;
+  plane: THREE.Plane;
+};
+type HoleHandle = "move" | "diameter" | "depth";
+type HoleDrag = {
+  pointer: number;
+  handle: HoleHandle;
+  startUv: [number, number];
+  startDiameter: number;
+  startDepth: number;
+  startClient: { x: number; y: number };
+  mmPerPx: number;
+};
 
 const ORIGIN: Vec3 = [0, 0, 0];
 
@@ -116,7 +147,9 @@ export function createViewport(host: HTMLElement, handlers: ViewportHandlers): V
   const sketchGroup = new THREE.Group();
   const draftGroup = new THREE.Group();
   const planeGroup = new THREE.Group();
-  scene.add(bodyGroup, sketchGroup, draftGroup, planeGroup);
+  const gizmo = createTransformGizmo();
+  setGizmoVisible(gizmo, false);
+  scene.add(bodyGroup, sketchGroup, draftGroup, planeGroup, gizmo);
   buildPlanes(planeGroup);
 
   const helper = new ViewHelper(active, renderer.domElement);
@@ -130,10 +163,14 @@ export function createViewport(host: HTMLElement, handlers: ViewportHandlers): V
   let pullDrag: PullDrag | null = null;
   let textDrag: TextDrag | null = null;
   let facePull: FacePull | null = null;
+  let gizmoDrag: GizmoDrag | null = null;
+  let holeDrag: HoleDrag | null = null;
   let restore: ClickRestore | null = null;
   let frame = 0;
   let disposed = false;
   const clock = new THREE.Clock();
+  let lastSelection: Selection | null = null;
+  let holePreviewKey = "";
 
   function resize() {
     const width = host.clientWidth || 1;
@@ -161,7 +198,97 @@ export function createViewport(host: HTMLElement, handlers: ViewportHandlers): V
   }
 
   function syncMouse(tool: Tool) {
-    controls.mouseButtons.LEFT = drawingTool(tool) ? null : THREE.MOUSE.ROTATE;
+    const drafting = drawingTool(tool) || tool === "hole" || tool === "extrude" || Boolean(gizmoDrag) || Boolean(holeDrag);
+    controls.mouseButtons.LEFT = drafting ? null : THREE.MOUSE.ROTATE;
+  }
+
+  function refreshGizmo() {
+    const tool = handlers.tool();
+    const selected = handlers.selectedBody();
+    const show = Boolean(selected) && (tool === "select" || tool === "move" || tool === "rotate") && !handlers.holeDraft();
+    setGizmoVisible(gizmo, show);
+    if (show && selected) placeGizmo(gizmo, selected.center, selected.size);
+  }
+
+  function showHolePreview(draft: HoleDraft) {
+    clearGroup(draftGroup);
+    const radius = Math.max(draft.diameter / 2, 0.2);
+    const depth = draft.through ? Math.max(draft.depth, 12) : Math.max(draft.depth, 0.4);
+    const normal = new THREE.Vector3(...draft.normal);
+    const anchor = planeToWorld(draft.plane, draft.origin, draft.position);
+    const start = new THREE.Vector3(...anchor).add(normal.clone().multiplyScalar(-0.05));
+    const center = start.clone().add(normal.clone().multiplyScalar(depth / 2));
+
+    const cyl = new THREE.Mesh(
+      new THREE.CylinderGeometry(radius, radius, depth, 32, 1, true),
+      new THREE.MeshStandardMaterial({
+        color: 0xe24b4b,
+        transparent: true,
+        opacity: 0.42,
+        roughness: 0.55,
+        metalness: 0.05,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      }),
+    );
+    cyl.position.copy(center);
+    cyl.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), normal.clone().normalize());
+    draftGroup.add(cyl);
+
+    const rim = new THREE.Mesh(
+      new THREE.RingGeometry(Math.max(radius - 0.15, 0.05), radius + 0.05, 48),
+      new THREE.MeshBasicMaterial({ color: 0xff6b6b, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthTest: false }),
+    );
+    rim.position.set(...anchor);
+    rim.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), normal.clone().normalize());
+    draftGroup.add(rim);
+
+    // Move handle (blue crosshair)
+    const move = makeHandleDisc(0x2f6fed, 0.55);
+    move.position.set(...anchor);
+    move.quaternion.copy(rim.quaternion);
+    move.userData = { holeHandle: "move" satisfies HoleHandle };
+    draftGroup.add(move);
+
+    // Diameter handle on rim
+    const tangent = new THREE.Vector3(1, 0, 0);
+    if (Math.abs(normal.dot(tangent)) > 0.9) tangent.set(0, 1, 0);
+    const side = new THREE.Vector3().crossVectors(normal, tangent).normalize().multiplyScalar(radius);
+    const dia = makeHandleDisc(0xffffff, 0.4);
+    dia.position.set(anchor[0] + side.x, anchor[1] + side.y, anchor[2] + side.z);
+    dia.userData = { holeHandle: "diameter" satisfies HoleHandle };
+    draftGroup.add(dia);
+
+    // Depth arrow at far end
+    const tip = start.clone().add(normal.clone().multiplyScalar(depth));
+    const depthHandle = new THREE.Mesh(
+      new THREE.ConeGeometry(0.55, 1.4, 10),
+      new THREE.MeshBasicMaterial({ color: 0x8a9099, depthTest: false }),
+    );
+    depthHandle.position.copy(tip);
+    depthHandle.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), normal.clone().normalize());
+    depthHandle.userData = { holeHandle: "depth" satisfies HoleHandle };
+    draftGroup.add(depthHandle);
+  }
+
+  function makeHandleDisc(color: number, radius: number): THREE.Mesh {
+    return new THREE.Mesh(
+      new THREE.CircleGeometry(radius, 20),
+      new THREE.MeshBasicMaterial({ color, depthTest: false, transparent: true, opacity: 0.95 }),
+    );
+  }
+
+  function pickHoleHandle(event: PointerEvent): HoleHandle | null {
+    if (!handlers.holeDraft()) return null;
+    const rect = renderer.domElement.getBoundingClientRect();
+    const ndc = new THREE.Vector2(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1);
+    raycaster.setFromCamera(ndc, active);
+    const hits = raycaster.intersectObjects(draftGroup.children, true);
+    for (const hit of hits) {
+      const handle = hit.object.userData.holeHandle as HoleHandle | undefined;
+      if (handle) return handle;
+    }
+    return null;
   }
 
   function planePoint(event: PointerEvent): [number, number] | null {
@@ -321,6 +448,71 @@ export function createViewport(host: HTMLElement, handlers: ViewportHandlers): V
     if (event.button !== 0) return;
     const tool = handlers.tool();
     syncMouse(tool);
+
+    // Transform gizmo first
+    {
+      const rect = renderer.domElement.getBoundingClientRect();
+      const ndc = new THREE.Vector2(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1);
+      raycaster.setFromCamera(ndc, active);
+      const handle = pickGizmoHandle(raycaster, gizmo);
+      const selected = handlers.selectedBody();
+      if (handle && selected && (tool === "select" || tool === "move" || tool === "rotate")) {
+        const origin = new THREE.Vector3(...selected.center);
+        const screen = screenOf(selected.center);
+        gizmoDrag = {
+          pointer: event.pointerId,
+          handle,
+          featureId: selected.featureId,
+          start: new THREE.Vector3(),
+          origin,
+          mmPerPx: millimetersPerPixel(),
+          startAngle: Math.atan2(
+            event.clientY - rect.top - (screen?.y ?? 0),
+            event.clientX - rect.left - (screen?.x ?? 0),
+          ),
+          startClientY: event.clientY,
+          total: new THREE.Vector3(),
+          totalRot: 0,
+          plane: new THREE.Plane(new THREE.Vector3(0, 0, 1), -origin.z),
+        };
+        const hitPoint = planeHit(event, gizmoDrag.plane) ?? origin.clone();
+        gizmoDrag.start.copy(hitPoint);
+        controls.enabled = false;
+        renderer.domElement.setPointerCapture(event.pointerId);
+        return;
+      }
+    }
+
+    // Hole handles / place on face
+    if (tool === "hole") {
+      const draft = handlers.holeDraft();
+      const holeHandle = pickHoleHandle(event);
+      if (draft && holeHandle) {
+        holeDrag = {
+          pointer: event.pointerId,
+          handle: holeHandle,
+          startUv: [...draft.position] as [number, number],
+          startDiameter: draft.diameter,
+          startDepth: draft.depth,
+          startClient: { x: event.clientX, y: event.clientY },
+          mmPerPx: millimetersPerPixel(),
+        };
+        controls.enabled = false;
+        renderer.domElement.setPointerCapture(event.pointerId);
+        return;
+      }
+      const hit = raycastPointer(event)[0];
+      if (hit) {
+        const featureId = String((hit.object.parent as THREE.Object3D | null)?.userData.featureId ?? hit.object.userData.featureId ?? "");
+        const frame = faceFrame(hit);
+        if (featureId && frame) {
+          handlers.onBeginHole(featureId, frame.anchor, frame.normal);
+          return;
+        }
+      }
+      return;
+    }
+
     if (tool === "text") {
       const uv = planePoint(event);
       if (!uv) return;
@@ -367,7 +559,8 @@ export function createViewport(host: HTMLElement, handlers: ViewportHandlers): V
         return;
       }
     }
-    if (hit && (handlers.tool() === "move" || handlers.tool() === "select")) {
+    if (hit && (handlers.tool() === "move" || handlers.tool() === "select") && !event.shiftKey) {
+      // Prefer gizmo; free-drag still available with Shift or when dragging the body without gizmo hit
       const group = hit.object.parent;
       if (group instanceof THREE.Group && group.userData.featureId) {
         const point = hit.point.clone();
@@ -385,6 +578,25 @@ export function createViewport(host: HTMLElement, handlers: ViewportHandlers): V
         if (handlers.tool() === "select") {
           handlers.onSelect({ kind: "feature", featureId: String(group.userData.featureId) });
         }
+        controls.enabled = false;
+        renderer.domElement.setPointerCapture(event.pointerId);
+        return;
+      }
+    }
+    if (hit && (handlers.tool() === "move" || handlers.tool() === "select") && event.shiftKey) {
+      const group = hit.object.parent;
+      if (group instanceof THREE.Group && group.userData.featureId) {
+        const point = hit.point.clone();
+        bodyDrag = {
+          featureId: String(group.userData.featureId),
+          pointer: event.pointerId,
+          plane: dragPlane(point),
+          start: point,
+          group,
+          mode: "z",
+          startY: event.clientY,
+          mmPerPx: millimetersPerPixel(),
+        };
         controls.enabled = false;
         renderer.domElement.setPointerCapture(event.pointerId);
         return;
@@ -429,20 +641,42 @@ export function createViewport(host: HTMLElement, handlers: ViewportHandlers): V
   function showPullPreview(plane: PlaneId, bounds: ProfileBounds, distance: number) {
     clearGroup(draftGroup);
     const geometry = new THREE.BoxGeometry(1, 1, 1);
-    const material = new THREE.MeshStandardMaterial({ color: 0x9eb6d9, transparent: true, opacity: 0.45, roughness: 0.45, metalness: 0.06 });
+    const material = new THREE.MeshStandardMaterial({ color: 0x4b84f7, transparent: true, opacity: 0.38, roughness: 0.4, metalness: 0.06 });
     const mesh = new THREE.Mesh(geometry, material);
     const height = Math.max(distance, 0.2);
+    const normal = new THREE.Vector3(...planeNormal(plane));
+    let faceCenter = new THREE.Vector3(bounds.cx, bounds.cy, 0);
     if (plane === "XY") {
       mesh.scale.set(bounds.width, bounds.height, height);
       mesh.position.set(bounds.cx, bounds.cy, height / 2);
+      faceCenter.set(bounds.cx, bounds.cy, 0);
     } else if (plane === "XZ") {
       mesh.scale.set(bounds.width, height, bounds.height);
       mesh.position.set(bounds.cx, height / 2, bounds.cy);
+      faceCenter.set(bounds.cx, 0, bounds.cy);
     } else {
       mesh.scale.set(height, bounds.width, bounds.height);
       mesh.position.set(height / 2, bounds.cx, bounds.cy);
+      faceCenter.set(0, bounds.cx, bounds.cy);
     }
     draftGroup.add(mesh);
+
+    // Blue face highlight + distance arrow (Extrusão reference)
+    const face = new THREE.Mesh(
+      new THREE.PlaneGeometry(Math.max(bounds.width, 1), Math.max(bounds.height, 1)),
+      new THREE.MeshBasicMaterial({ color: 0x2f6fed, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthTest: false }),
+    );
+    face.position.copy(faceCenter).add(normal.clone().multiplyScalar(0.05));
+    face.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), normal);
+    draftGroup.add(face);
+
+    const tip = faceCenter.clone().add(normal.clone().multiplyScalar(height));
+    const arrow = new THREE.ArrowHelper(normal, faceCenter, height, 0x2f6fed, Math.min(4, height * 0.2), Math.min(2.5, height * 0.12));
+    draftGroup.add(arrow);
+    const mid = faceCenter.clone().add(normal.clone().multiplyScalar(height * 0.5));
+    const screen = screenOf([mid.x, mid.y, mid.z]);
+    if (screen) handlers.onLabel({ text: height.toFixed(2), x: screen.x + 18, y: screen.y });
+    void tip;
   }
 
   function showTextMarker(uv: [number, number]) {
@@ -455,6 +689,68 @@ export function createViewport(host: HTMLElement, handlers: ViewportHandlers): V
   }
 
   function onPointerMove(event: PointerEvent) {
+    if (gizmoDrag && event.pointerId === gizmoDrag.pointer) {
+      const rect = renderer.domElement.getBoundingClientRect();
+      if (gizmoDrag.handle === "rotZ") {
+        const screen = screenOf([gizmoDrag.origin.x, gizmoDrag.origin.y, gizmoDrag.origin.z]);
+        if (!screen) return;
+        const angle = Math.atan2(event.clientY - rect.top - screen.y, event.clientX - rect.left - screen.x);
+        gizmoDrag.totalRot = Math.round(((angle - gizmoDrag.startAngle) * 180) / Math.PI);
+        handlers.onLabel({ text: `${gizmoDrag.totalRot}°`, x: event.clientX - rect.left, y: event.clientY - rect.top });
+        return;
+      }
+      if (gizmoDrag.handle === "z") {
+        gizmoDrag.total.set(0, 0, (gizmoDrag.startClientY - event.clientY) * gizmoDrag.mmPerPx);
+        gizmo.position.set(gizmoDrag.origin.x, gizmoDrag.origin.y, gizmoDrag.origin.z + gizmoDrag.total.z);
+        handlers.onLabel({
+          text: `Z ${gizmoDrag.total.z.toFixed(1)} mm`,
+          x: event.clientX - rect.left,
+          y: event.clientY - rect.top,
+        });
+        return;
+      }
+      const point = planeHit(event, gizmoDrag.plane);
+      if (!point) return;
+      const delta = point.clone().sub(gizmoDrag.start);
+      if (gizmoDrag.handle === "x") gizmoDrag.total.set(delta.x, 0, 0);
+      else if (gizmoDrag.handle === "y") gizmoDrag.total.set(0, delta.y, 0);
+      else gizmoDrag.total.set(delta.x, delta.y, 0);
+      gizmo.position.copy(gizmoDrag.origin).add(gizmoDrag.total);
+      handlers.onLabel({
+        text: `${gizmoDrag.total.x.toFixed(1)}, ${gizmoDrag.total.y.toFixed(1)}, ${gizmoDrag.total.z.toFixed(1)} mm`,
+        x: event.clientX - rect.left,
+        y: event.clientY - rect.top,
+      });
+      return;
+    }
+    if (holeDrag && event.pointerId === holeDrag.pointer) {
+      const draft = handlers.holeDraft();
+      if (!draft) return;
+      const rect = renderer.domElement.getBoundingClientRect();
+      if (holeDrag.handle === "move") {
+        // Project onto hole plane
+        const normal = new THREE.Vector3(...draft.normal);
+        const anchor = planeToWorld(draft.plane, draft.origin, draft.position);
+        const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(normal, new THREE.Vector3(...anchor));
+        const point = planeHit(event, plane);
+        if (!point) return;
+        const uv = worldToPlane(draft.plane, draft.origin, [point.x, point.y, point.z]);
+        const next: [number, number] = [snapMm(uv[0], 0.5), snapMm(uv[1], 0.5)];
+        handlers.onUpdateHoleDraft({ position: next, anchor: planeToWorld(draft.plane, draft.origin, next) });
+        handlers.onLabel({ text: `${next[0].toFixed(1)}, ${next[1].toFixed(1)} mm`, x: event.clientX - rect.left, y: event.clientY - rect.top });
+      } else if (holeDrag.handle === "diameter") {
+        const delta = (event.clientX - holeDrag.startClient.x) * holeDrag.mmPerPx;
+        const diameter = Math.max(1, Math.round((holeDrag.startDiameter + delta) * 2) / 2);
+        handlers.onUpdateHoleDraft({ diameter });
+        handlers.onLabel({ text: `Ø ${diameter.toFixed(1)} mm`, x: event.clientX - rect.left, y: event.clientY - rect.top });
+      } else {
+        const delta = (holeDrag.startClient.y - event.clientY) * holeDrag.mmPerPx;
+        const depth = Math.max(0.5, Math.round((holeDrag.startDepth + delta) * 2) / 2);
+        handlers.onUpdateHoleDraft({ depth, through: false });
+        handlers.onLabel({ text: `Prof. ${depth.toFixed(1)} mm`, x: event.clientX - rect.left, y: event.clientY - rect.top });
+      }
+      return;
+    }
     if (textDrag && event.pointerId === textDrag.pointer) {
       const uv = planePoint(event);
       if (!uv) return;
@@ -507,6 +803,25 @@ export function createViewport(host: HTMLElement, handlers: ViewportHandlers): V
   }
 
   function onPointerUp(event: PointerEvent) {
+    if (gizmoDrag && event.pointerId === gizmoDrag.pointer) {
+      const dragState = gizmoDrag;
+      gizmoDrag = null;
+      controls.enabled = true;
+      handlers.onLabel(null);
+      if (dragState.handle === "rotZ") {
+        if (Math.abs(dragState.totalRot) >= 1) handlers.onRotateBody(dragState.featureId, dragState.totalRot);
+      } else if (Math.hypot(dragState.total.x, dragState.total.y, dragState.total.z) >= 0.4) {
+        handlers.onMoveBody(dragState.featureId, [dragState.total.x, dragState.total.y, dragState.total.z]);
+      }
+      refreshGizmo();
+      return;
+    }
+    if (holeDrag && event.pointerId === holeDrag.pointer) {
+      holeDrag = null;
+      controls.enabled = true;
+      handlers.onLabel(null);
+      return;
+    }
     if (textDrag && event.pointerId === textDrag.pointer) {
       textDrag = null;
       controls.enabled = true;
@@ -596,11 +911,30 @@ export function createViewport(host: HTMLElement, handlers: ViewportHandlers): V
     const delta = clock.getDelta();
     const tool = handlers.tool();
     syncMouse(tool);
-    renderer.domElement.style.cursor = pullDrag ? "ns-resize" : bodyDrag ? "move" : drawingTool(tool) || tool === "text" ? "crosshair" : "default";
+    renderer.domElement.style.cursor =
+      pullDrag || holeDrag?.handle === "depth"
+        ? "ns-resize"
+        : bodyDrag || gizmoDrag || holeDrag
+          ? "move"
+          : drawingTool(tool) || tool === "text" || tool === "hole"
+            ? "crosshair"
+            : "default";
     if (helper.animating) {
       helper.update(delta);
       controls.target.copy(helper.center);
     }
+    const draft = handlers.holeDraft();
+    if (draft && !pullDrag && !drag) {
+      const key = `${draft.position[0]}:${draft.position[1]}:${draft.diameter}:${draft.depth}:${draft.through}:${draft.plane}`;
+      if (key !== holePreviewKey) {
+        holePreviewKey = key;
+        showHolePreview(draft);
+      }
+    } else if (!draft && holePreviewKey && !pullDrag && !drag && !textDrag) {
+      holePreviewKey = "";
+      if (tool !== "extrude") clearGroup(draftGroup);
+    }
+    refreshGizmo();
     controls.update();
     const span = orthoEnabled ? ortho.top - ortho.bottom : active.position.distanceTo(controls.target);
     gridMinor.visible = span < 260;
@@ -631,6 +965,7 @@ export function createViewport(host: HTMLElement, handlers: ViewportHandlers): V
   return {
     setBodies(next, selection) {
       bodies = next;
+      lastSelection = selection;
       clearGroup(bodyGroup);
       meshes = [];
       for (const body of next) {
@@ -697,6 +1032,8 @@ export function createViewport(host: HTMLElement, handlers: ViewportHandlers): V
         }
         bodyGroup.add(group);
       }
+      refreshGizmo();
+      void lastSelection;
     },
     setSketches(segments) {
       replaceLines(sketchGroup, segments.map((segment) => ({ points: segment.points, color: segment.selected ? 0x4b84f7 : 0x2f6fed })));
@@ -780,6 +1117,7 @@ export function createViewport(host: HTMLElement, handlers: ViewportHandlers): V
       clearGroup(sketchGroup);
       clearGroup(draftGroup);
       clearGroup(planeGroup);
+      scene.remove(gizmo);
       renderer.dispose();
       renderer.domElement.remove();
     },
