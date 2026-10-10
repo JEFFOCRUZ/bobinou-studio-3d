@@ -38,10 +38,13 @@ import type {
   ShellFeature,
   SketchFeature,
   SphereFeature,
+  SliceFeature,
+  MeshImportFeature,
   TextFeature,
   TransformFeature,
   Vec3,
 } from "../types";
+import { meshNormals, meshVolumeEstimate, transformMesh } from "../objImport";
 import { pointInLoop } from "../textOutline";
 
 type Profile = {
@@ -396,6 +399,17 @@ function applyText(bodies: Body[], feature: TextFeature): void {
     shape = shape ? shape.fuse(letter) : letter;
   }
   if (!shape) throw new Error("Esse texto não gerou contorno.");
+
+  const border = feature.border ?? 0;
+  if (border > 0 && (feature.operation === "new" || bodies.length === 0)) {
+    const plate = textBorderPlate(feature, border);
+    const [pMin, pMax] = plate.boundingBox.bounds;
+    const plateTop = Math.max(pMin[2], pMax[2]);
+    shape = plate.fuse(shape.translate(scale(direction, plateTop)));
+    bodies.push({ featureId: feature.id, name: feature.name, featureIds: [feature.id], shape });
+    return;
+  }
+
   if (feature.operation === "new" || bodies.length === 0) {
     bodies.push({ featureId: feature.id, name: feature.name, featureIds: [feature.id], shape });
     return;
@@ -406,6 +420,88 @@ function applyText(bodies: Body[], feature: TextFeature): void {
   shape = shape.translate(scale(direction, lift));
   target.shape = feature.operation === "cut" ? target.shape.cut(shape) : target.shape.fuse(shape);
   target.featureIds.push(feature.id);
+}
+
+function textBorderPlate(feature: TextFeature, border: number): Shape3D {
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const loop of feature.outers) {
+    for (const [x, y] of loop) {
+      minX = Math.min(minX, x);
+      minY = Math.min(minY, y);
+      maxX = Math.max(maxX, x);
+      maxY = Math.max(maxY, y);
+    }
+  }
+  const width = Math.max(maxX - minX + border * 2, 8);
+  const height = Math.max(maxY - minY + border * 2, 8);
+  const cx = (minX + maxX) / 2;
+  const cy = (minY + maxY) / 2;
+  const thickness = Math.max(feature.depth * 2, 2.5);
+  let plate = makeBaseBox(width, height, thickness).translate([cx, cy, 0]);
+  const hole = feature.borderHole ?? 0;
+  if (hole > 0) {
+    const holeX = cx - width / 2 + hole / 2 + Math.min(border, 4);
+    plate = plate.cut(makeCylinder(hole / 2, thickness + 1, [holeX, cy, -0.5], [0, 0, 1]));
+  }
+  return plate;
+}
+
+function applySlice(bodies: Body[], feature: SliceFeature): void {
+  const target = lastBody(bodies, feature.targetId);
+  if (!Number.isFinite(feature.height)) throw new Error("Informe a altura do corte.");
+  const [min, max] = target.shape.boundingBox.bounds;
+  const margin = 8;
+  const w = Math.max(max[0] - min[0], 1) + margin * 2;
+  const d = Math.max(max[1] - min[1], 1) + margin * 2;
+  const cx = (min[0] + max[0]) / 2;
+  const cy = (min[1] + max[1]) / 2;
+  // makeBaseBox is centered on XY with bottom at Z=0.
+  if (feature.keep === "below") {
+    const top = feature.height;
+    const h = Math.max(max[2] - top, 0.05) + margin;
+    const cutter = makeBaseBox(w, d, h).translate([cx, cy, top]);
+    target.shape = target.shape.cut(cutter);
+  } else {
+    const bottom = feature.height;
+    const h = Math.max(bottom - min[2], 0.05) + margin;
+    const cutter = makeBaseBox(w, d, h).translate([cx, cy, bottom - h]);
+    target.shape = target.shape.cut(cutter);
+  }
+  target.featureIds.push(feature.id);
+}
+
+function meshImportBody(feature: MeshImportFeature): BodyMesh {
+  const positions = transformMesh(feature.positions, feature.translation, feature.rotation);
+  const normals = meshNormals(positions, feature.indices);
+  return {
+    featureId: feature.id,
+    name: feature.name,
+    featureIds: [feature.id],
+    positions: Float32Array.from(positions),
+    normals,
+    indices: Uint32Array.from(feature.indices),
+    faceGroups: [{ start: 0, count: feature.indices.length, faceId: 0 }],
+    edgePositions: new Float32Array(0),
+    edgeIds: new Int32Array(0),
+  };
+}
+
+function meshImportBBox(feature: MeshImportFeature): { min: Vec3; max: Vec3 } {
+  const positions = transformMesh(feature.positions, feature.translation, feature.rotation);
+  const min: Vec3 = [Infinity, Infinity, Infinity];
+  const max: Vec3 = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < positions.length; i += 3) {
+    min[0] = Math.min(min[0], positions[i]);
+    min[1] = Math.min(min[1], positions[i + 1]);
+    min[2] = Math.min(min[2], positions[i + 2]);
+    max[0] = Math.max(max[0], positions[i]);
+    max[1] = Math.max(max[1], positions[i + 1]);
+    max[2] = Math.max(max[2], positions[i + 2]);
+  }
+  return { min, max };
 }
 
 function commitExtrude(bodies: Body[], feature: ExtrudeFeature, shape: Shape3D): void {
@@ -490,6 +586,12 @@ export function buildProject(project: ProjectFile): Build {
         case "text":
           applyText(bodies, feature);
           break;
+        case "slice":
+          applySlice(bodies, feature);
+          break;
+        case "mesh-import":
+          // Handled in meshProject — no B-Rep solid.
+          break;
         default:
           break;
       }
@@ -517,13 +619,22 @@ function combinedBounds(bodies: Body[]): EvalResult["bbox"] {
 
 export function evaluateProject(project: ProjectFile): EvalResult {
   const built = buildProject(project);
-  const volume = built.bodies.reduce((sum, body) => sum + measureVolume(body.shape), 0);
+  const imports = meshImports(project);
+  let volume = built.bodies.reduce((sum, body) => sum + measureVolume(body.shape), 0);
+  let bbox = combinedBounds(built.bodies);
+  const bodyIds = built.bodies.map((body) => body.featureId);
+  for (const feature of imports) {
+    const mesh = meshImportBody(feature);
+    volume += meshVolumeEstimate([...mesh.positions], [...mesh.indices]);
+    bbox = mergeBBox(bbox, meshImportBBox(feature));
+    bodyIds.push(feature.id);
+  }
   return {
-    bbox: combinedBounds(built.bodies),
+    bbox,
     volume,
     errors: built.errors,
-    bodyCount: built.bodies.length,
-    bodyIds: built.bodies.map((body) => body.featureId),
+    bodyCount: bodyIds.length,
+    bodyIds,
   };
 }
 
@@ -542,6 +653,18 @@ function edgeSegments(lines: number[], groups: { start: number; count: number; e
     }
   }
   return { positions: Float32Array.from(positions), ids: Int32Array.from(ids) };
+}
+
+function meshImports(project: ProjectFile): MeshImportFeature[] {
+  return project.features.filter((feature): feature is MeshImportFeature => feature.type === "mesh-import" && !feature.suppressed);
+}
+
+function mergeBBox(a: { min: Vec3; max: Vec3 } | null, b: { min: Vec3; max: Vec3 }): { min: Vec3; max: Vec3 } {
+  if (!a) return { min: [...b.min] as Vec3, max: [...b.max] as Vec3 };
+  return {
+    min: [Math.min(a.min[0], b.min[0]), Math.min(a.min[1], b.min[1]), Math.min(a.min[2], b.min[2])],
+    max: [Math.max(a.max[0], b.max[0]), Math.max(a.max[1], b.max[1]), Math.max(a.max[2], b.max[2])],
+  };
 }
 
 export function meshProject(project: ProjectFile): RebuildResult {
@@ -567,8 +690,19 @@ export function meshProject(project: ProjectFile): RebuildResult {
       built.errors.push({ featureId: body.featureId, message: message(error) });
     }
   }
-  const volume = built.bodies.reduce((sum, body) => sum + measureVolume(body.shape), 0);
-  return { bodies, bbox: combinedBounds(built.bodies), volume, errors: built.errors };
+  let bbox = combinedBounds(built.bodies);
+  let volume = built.bodies.reduce((sum, body) => sum + measureVolume(body.shape), 0);
+  for (const feature of meshImports(project)) {
+    try {
+      const mesh = meshImportBody(feature);
+      bodies.push(mesh);
+      bbox = mergeBBox(bbox, meshImportBBox(feature));
+      volume += meshVolumeEstimate([...mesh.positions], [...mesh.indices]);
+    } catch (error) {
+      built.errors.push({ featureId: feature.id, message: message(error) });
+    }
+  }
+  return { bodies, bbox, volume, errors: built.errors };
 }
 
 function compoundOf(bodies: Body[]): Shape3D {
@@ -577,18 +711,79 @@ function compoundOf(bodies: Body[]): Shape3D {
   return asSolid(makeCompound(bodies.map((body) => body.shape)), "Não foi possível agrupar os sólidos.");
 }
 
+function writeBinaryStl(meshes: Array<{ positions: ArrayLike<number>; indices: ArrayLike<number> }>): Uint8Array {
+  let triangles = 0;
+  for (const mesh of meshes) triangles += mesh.indices.length / 3;
+  const buffer = new ArrayBuffer(84 + triangles * 50);
+  const view = new DataView(buffer);
+  const bytes = new Uint8Array(buffer);
+  const header = new TextEncoder().encode("BOBINOU STUDIO 3D");
+  bytes.set(header.slice(0, 80), 0);
+  view.setUint32(80, triangles, true);
+  let offset = 84;
+  for (const mesh of meshes) {
+    for (let i = 0; i < mesh.indices.length; i += 3) {
+      const a = mesh.indices[i] * 3;
+      const b = mesh.indices[i + 1] * 3;
+      const c = mesh.indices[i + 2] * 3;
+      const ax = mesh.positions[a];
+      const ay = mesh.positions[a + 1];
+      const az = mesh.positions[a + 2];
+      const bx = mesh.positions[b];
+      const by = mesh.positions[b + 1];
+      const bz = mesh.positions[b + 2];
+      const cx = mesh.positions[c];
+      const cy = mesh.positions[c + 1];
+      const cz = mesh.positions[c + 2];
+      let nx = (by - ay) * (cz - az) - (bz - az) * (cy - ay);
+      let ny = (bz - az) * (cx - ax) - (bx - ax) * (cz - az);
+      let nz = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+      const len = Math.hypot(nx, ny, nz) || 1;
+      nx /= len;
+      ny /= len;
+      nz /= len;
+      view.setFloat32(offset, nx, true);
+      view.setFloat32(offset + 4, ny, true);
+      view.setFloat32(offset + 8, nz, true);
+      view.setFloat32(offset + 12, ax, true);
+      view.setFloat32(offset + 16, ay, true);
+      view.setFloat32(offset + 20, az, true);
+      view.setFloat32(offset + 24, bx, true);
+      view.setFloat32(offset + 28, by, true);
+      view.setFloat32(offset + 32, bz, true);
+      view.setFloat32(offset + 36, cx, true);
+      view.setFloat32(offset + 40, cy, true);
+      view.setFloat32(offset + 44, cz, true);
+      view.setUint16(offset + 48, 0, true);
+      offset += 50;
+    }
+  }
+  return bytes;
+}
+
 export async function projectToSTL(project: ProjectFile): Promise<Uint8Array> {
   const built = buildProject(project);
-  if (built.errors.length && built.bodies.length === 0) {
+  const imports = meshImports(project);
+  if (built.errors.length && built.bodies.length === 0 && imports.length === 0) {
     throw new Error(built.errors[0]?.message ?? "O modelo não pôde ser exportado.");
   }
-  const blob = compoundOf(built.bodies).blobSTL(EXPORT_MESH);
-  return new Uint8Array(await blob.arrayBuffer());
+  if (built.bodies.length === 0 && imports.length > 0) {
+    return writeBinaryStl(imports.map((feature) => {
+      const mesh = meshImportBody(feature);
+      return { positions: mesh.positions, indices: mesh.indices };
+    }));
+  }
+  if (imports.length === 0) {
+    const blob = compoundOf(built.bodies).blobSTL(EXPORT_MESH);
+    return new Uint8Array(await blob.arrayBuffer());
+  }
+  const meshed = meshProject(project);
+  return writeBinaryStl(meshed.bodies.map((body) => ({ positions: body.positions, indices: body.indices })));
 }
 
 export async function projectToSTEP(project: ProjectFile): Promise<Uint8Array> {
   const built = buildProject(project);
-  if (built.bodies.length === 0) throw new Error("Não há sólido para exportar.");
+  if (built.bodies.length === 0) throw new Error("Não há sólido B-Rep para exportar STEP. Malhas OBJ exportam só em STL.");
   const blob = compoundOf(built.bodies).blobSTEP();
   return new Uint8Array(await blob.arrayBuffer());
 }

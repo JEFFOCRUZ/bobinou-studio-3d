@@ -586,4 +586,67 @@ describe("operações CAD", () => {
     expect(result.errors.map((error) => error.featureId)).toEqual(["bad"]);
     expect(result.volume).toBeCloseTo(512, 4);
   });
+
+  it("corta o sólido numa altura Z mantendo a parte de baixo", () => {
+    const result = evaluateProject(
+      project([
+        { type: "box", id: "box", name: "Cubo", width: 20, depth: 20, height: 20, position: [0, 0, 0], rotation: [0, 0, 0] },
+        { type: "slice", id: "slice", name: "Corte", targetId: "box", height: 8, keep: "below" },
+      ]),
+    );
+    expect(result.errors).toEqual([]);
+    expect(result.volume).toBeCloseTo(20 * 20 * 8, 1);
+    expect(result.bbox?.max[2]).toBeCloseTo(8, 1);
+  });
+
+  it("importa OBJ como malha e exporta STL", async () => {
+    const { parseObj } = await import("../src/cad/objImport");
+    const mesh = parseObj(`
+v 0 0 0
+v 10 0 0
+v 10 10 0
+v 0 10 0
+v 0 0 5
+v 10 0 5
+v 10 10 5
+v 0 10 5
+f 1 2 3 4
+f 5 8 7 6
+f 1 5 6 2
+f 2 6 7 3
+f 3 7 8 4
+f 4 8 5 1
+`, "bloco.obj");
+    expect(mesh.positions.length).toBeGreaterThan(0);
+    expect(mesh.indices.length).toBeGreaterThanOrEqual(12);
+    const result = evaluateProject(
+      project([
+        {
+          type: "mesh-import",
+          id: "mesh",
+          name: mesh.name,
+          positions: mesh.positions,
+          indices: mesh.indices,
+          translation: [0, 0, 0],
+          rotation: [0, 0, 0],
+        },
+      ]),
+    );
+    expect(result.bodyCount).toBe(1);
+    expect(result.volume).toBeGreaterThan(0);
+    const stl = await projectToSTL(
+      project([
+        {
+          type: "mesh-import",
+          id: "mesh",
+          name: mesh.name,
+          positions: mesh.positions,
+          indices: mesh.indices,
+          translation: [0, 0, 0],
+          rotation: [0, 0, 0],
+        },
+      ]),
+    );
+    expect(stl.byteLength).toBeGreaterThan(84);
+  });
 });

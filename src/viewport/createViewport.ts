@@ -18,6 +18,7 @@ export type ViewportHandlers = {
   onLabel: (label: { text: string; x: number; y: number } | null) => void;
   onMoveBody: (featureId: string, delta: Vec3) => void;
   onSketchPlane: (plane: PlaneId) => void;
+  onContextMenu: (payload: { x: number; y: number; featureId: string | null }) => void;
   pullInfo: () => { plane: PlaneId; bounds: ProfileBounds; distance: number } | null;
   onPull: (distance: number) => void;
   onPlaceText: (position: [number, number]) => void;
@@ -28,7 +29,16 @@ export type ViewportHandlers = {
 };
 
 type Drag = { kind: "rectangle" | "circle" | "line"; start: [number, number]; pointer: number };
-type BodyDrag = { featureId: string; pointer: number; plane: THREE.Plane; start: THREE.Vector3; group: THREE.Group };
+type BodyDrag = {
+  featureId: string;
+  pointer: number;
+  plane: THREE.Plane;
+  start: THREE.Vector3;
+  group: THREE.Group;
+  mode: "xy" | "z";
+  startY: number;
+  mmPerPx: number;
+};
 type PullDrag = { pointer: number; startY: number; startDistance: number; mmPerPx: number; distance: number };
 type TextDrag = { pointer: number };
 type FacePull = { pointer: number; featureId: string; startY: number; startDistance: number; mmPerPx: number; value: number; moved: boolean; normal: Vec3 };
@@ -258,6 +268,11 @@ export function createViewport(host: HTMLElement, handlers: ViewportHandlers): V
     const planeIndex = planeHit ? planeGroup.children.indexOf(planeHit.object) : -1;
     if (planeIndex >= 0 && !hit) {
       const names: PlaneId[] = ["XY", "XZ", "YZ"];
+      const tool = handlers.tool();
+      if (tool === "select" || tool === "move" || tool === "rotate" || tool === "slice") {
+        handlers.onSelect(null);
+        return;
+      }
       handlers.onSketchPlane(names[planeIndex]);
       return;
     }
@@ -352,17 +367,24 @@ export function createViewport(host: HTMLElement, handlers: ViewportHandlers): V
         return;
       }
     }
-    if (hit && handlers.tool() === "move") {
+    if (hit && (handlers.tool() === "move" || handlers.tool() === "select")) {
       const group = hit.object.parent;
       if (group instanceof THREE.Group && group.userData.featureId) {
         const point = hit.point.clone();
+        const mode = event.shiftKey ? "z" : "xy";
         bodyDrag = {
           featureId: String(group.userData.featureId),
           pointer: event.pointerId,
           plane: dragPlane(point),
           start: point,
           group,
+          mode,
+          startY: event.clientY,
+          mmPerPx: millimetersPerPixel(),
         };
+        if (handlers.tool() === "select") {
+          handlers.onSelect({ kind: "feature", featureId: String(group.userData.featureId) });
+        }
         controls.enabled = false;
         renderer.domElement.setPointerCapture(event.pointerId);
         return;
@@ -462,6 +484,16 @@ export function createViewport(host: HTMLElement, handlers: ViewportHandlers): V
       return;
     }
     if (bodyDrag && event.pointerId === bodyDrag.pointer) {
+      if (bodyDrag.mode === "z") {
+        const dz = (bodyDrag.startY - event.clientY) * bodyDrag.mmPerPx;
+        bodyDrag.group.position.set(0, 0, dz);
+        handlers.onLabel({
+          text: `Z ${dz.toFixed(1)} mm`,
+          x: event.clientX - renderer.domElement.getBoundingClientRect().left,
+          y: event.clientY - renderer.domElement.getBoundingClientRect().top,
+        });
+        return;
+      }
       const point = planeHit(event, bodyDrag.plane);
       if (!point) return;
       bodyDrag.group.position.copy(point.sub(bodyDrag.start));
@@ -503,12 +535,14 @@ export function createViewport(host: HTMLElement, handlers: ViewportHandlers): V
       return;
     }
     if (bodyDrag && event.pointerId === bodyDrag.pointer) {
-      const bounds = new THREE.Box3().setFromObject(bodyDrag.group);
-      const lift = Math.max(0, -bounds.min.z);
-      bodyDrag.group.position.z += lift;
+      if (bodyDrag.mode !== "z") {
+        const bounds = new THREE.Box3().setFromObject(bodyDrag.group);
+        const lift = Math.max(0, -bounds.min.z);
+        bodyDrag.group.position.z += lift;
+      }
       const delta = bodyDrag.group.position;
       const featureId = bodyDrag.featureId;
-      const moved: Vec3 = [delta.x, delta.y, Math.max(0, delta.z)];
+      const moved: Vec3 = [delta.x, delta.y, delta.z];
       bodyDrag.group.position.set(0, 0, 0);
       bodyDrag = null;
       controls.enabled = true;
@@ -533,10 +567,25 @@ export function createViewport(host: HTMLElement, handlers: ViewportHandlers): V
     restore = null;
   }
 
+  function onContextMenu(event: MouseEvent) {
+    event.preventDefault();
+    const rect = renderer.domElement.getBoundingClientRect();
+    const ndc = new THREE.Vector2(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1);
+    raycaster.setFromCamera(ndc, active);
+    const hit = raycaster.intersectObjects(meshes, false)[0];
+    let featureId: string | null = null;
+    if (hit) {
+      const group = hit.object.parent;
+      featureId = String((group instanceof THREE.Group ? group.userData.featureId : hit.object.userData.featureId) ?? "");
+      if (featureId) handlers.onSelect({ kind: "feature", featureId });
+    }
+    handlers.onContextMenu({ x: event.clientX, y: event.clientY, featureId });
+  }
+
   renderer.domElement.addEventListener("pointerdown", onPointerDown);
   renderer.domElement.addEventListener("pointermove", onPointerMove);
   renderer.domElement.addEventListener("pointerup", onPointerUp);
-  renderer.domElement.addEventListener("contextmenu", (event) => event.preventDefault());
+  renderer.domElement.addEventListener("contextmenu", onContextMenu);
   const observer = new ResizeObserver(resize);
   observer.observe(host);
   resize();
@@ -724,6 +773,7 @@ export function createViewport(host: HTMLElement, handlers: ViewportHandlers): V
       renderer.domElement.removeEventListener("pointerdown", onPointerDown);
       renderer.domElement.removeEventListener("pointermove", onPointerMove);
       renderer.domElement.removeEventListener("pointerup", onPointerUp);
+      renderer.domElement.removeEventListener("contextmenu", onContextMenu);
       controls.dispose();
       helper.dispose();
       clearGroup(bodyGroup);

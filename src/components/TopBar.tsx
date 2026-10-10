@@ -8,6 +8,7 @@ import {
   Save,
   Share2,
   Undo2,
+  Upload,
   UserRound,
 } from "lucide-react";
 import { useRef, type ReactNode } from "react";
@@ -40,8 +41,10 @@ export function TopBar({
   const panelOpen = useEditor((state) => state.panelOpen);
   const busy = useEditor((state) => state.kernel.busy);
   const openProject = useEditor((state) => state.openProject);
+  const importObjText = useEditor((state) => state.importObjText);
   const flash = useEditor((state) => state.flash);
   const fileRef = useRef<HTMLInputElement>(null);
+  const objRef = useRef<HTMLInputElement>(null);
 
   return (
     <header className="relative z-30 flex h-12 shrink-0 items-center gap-1 border-b border-black/5 bg-white/85 px-3 backdrop-blur-xl">
@@ -105,6 +108,10 @@ export function TopBar({
             <HardDriveDownload className="size-4" />
             <span className="hidden xl:inline">Abrir</span>
           </Button>
+          <Button size="sm" variant="ghost" data-testid="import-obj" title="Importar .OBJ" onClick={() => objRef.current?.click()}>
+            <Upload className="size-4" />
+            <span className="hidden xl:inline">OBJ</span>
+          </Button>
           <input
             ref={fileRef}
             data-testid="project-file"
@@ -126,6 +133,19 @@ export function TopBar({
                   flash(error instanceof Error ? error.message : "Não foi possível abrir o arquivo.", "error");
                 }
               });
+            }}
+          />
+          <input
+            ref={objRef}
+            data-testid="obj-file"
+            type="file"
+            accept=".obj,model/obj,text/plain"
+            className="hidden"
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              event.target.value = "";
+              if (!file) return;
+              void file.text().then((text) => importObjText(text, file.name));
             }}
           />
           <Button size="sm" variant="ghost" data-testid="close-project" title="Fechar projeto" onClick={() => guardUnsaved(closeProject)}>

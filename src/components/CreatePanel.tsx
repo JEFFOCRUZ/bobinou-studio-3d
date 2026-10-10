@@ -16,6 +16,8 @@ export function CreatePanel({ tool }: { tool: Tool }) {
   if (tool === "cylinder") return <CylinderForm />;
   if (tool === "sphere") return <SphereForm />;
   if (tool === "move") return <MoveForm />;
+  if (tool === "rotate") return <RotateForm />;
+  if (tool === "slice") return <SliceForm />;
   if (tool === "fillet") return <EdgeForm kind="fillet" />;
   if (tool === "chamfer") return <EdgeForm kind="chamfer" />;
   if (tool === "shell") return <ShellForm />;
@@ -26,6 +28,7 @@ export function CreatePanel({ tool }: { tool: Tool }) {
   if (tool === "polygon") return <PolygonForm />;
   if (tool === "ellipse") return <EllipseForm />;
   if (tool === "arc") return <ArcForm />;
+  if (tool === "angle") return <AngleForm />;
   if (tool === "loft") return <LoftForm />;
   if (tool === "text") return <TextForm />;
   return null;
@@ -41,6 +44,9 @@ function SketchForm({ tool }: { tool: "rectangle" | "circle" | "line" }) {
   const [y, setY] = useState("0");
   const [x2, setX2] = useState("30");
   const [y2, setY2] = useState("0");
+  const [length, setLength] = useState("30");
+  const [angle, setAngle] = useState("0");
+  const [lineMode, setLineMode] = useState<"points" | "polar">("points");
   const [error, setError] = useState("");
 
   function create() {
@@ -60,6 +66,22 @@ function SketchForm({ tool }: { tool: "rectangle" | "circle" | "line" }) {
         return;
       }
       addSketchEntity(plane, { kind: "circle", radius: diameter / 2, cx: center[0], cy: center[1] });
+    } else if (lineMode === "polar") {
+      const start = pair(x, y);
+      const len = parseMm(length);
+      const ang = parseMm(angle) ?? 0;
+      if (!start || len == null || len <= 0) {
+        setError("Informe origem, comprimento e ângulo.");
+        return;
+      }
+      const rad = (ang * Math.PI) / 180;
+      addSketchEntity(plane, {
+        kind: "line",
+        x1: start[0],
+        y1: start[1],
+        x2: start[0] + Math.cos(rad) * len,
+        y2: start[1] + Math.sin(rad) * len,
+      });
     } else {
       const start = pair(x, y);
       const end = pair(x2, y2);
@@ -83,7 +105,7 @@ function SketchForm({ tool }: { tool: "rectangle" | "circle" | "line" }) {
       <p className="text-xs leading-relaxed text-muted">
         {tool === "rectangle" ? "Retângulo no plano ativo. Também é possível arrastar na grade." : null}
         {tool === "circle" ? "Círculo pelo diâmetro. O centro usa as coordenadas do plano." : null}
-        {tool === "line" ? "Linha entre dois pontos. Feche o perfil para extrudar." : null}
+        {tool === "line" ? "Linha por dois pontos ou por comprimento + ângulo." : null}
       </p>
       <PlaneSwitch value={plane} onChange={setPlane} />
       {tool === "rectangle" ? (
@@ -103,12 +125,27 @@ function SketchForm({ tool }: { tool: "rectangle" | "circle" | "line" }) {
         </div>
       ) : null}
       {tool === "line" ? (
-        <div className="grid grid-cols-2 gap-2">
-          <Field label="X1" value={x} onChange={setX} />
-          <Field label="Y1" value={y} onChange={setY} />
-          <Field label="X2" value={x2} onChange={setX2} />
-          <Field label="Y2" value={y2} onChange={setY2} />
-        </div>
+        <>
+          <div className="grid grid-cols-2 gap-1">
+            <Toggle active={lineMode === "points"} onClick={() => setLineMode("points")} label="2 pontos" />
+            <Toggle active={lineMode === "polar"} onClick={() => setLineMode("polar")} label="Comp. + ângulo" />
+          </div>
+          {lineMode === "points" ? (
+            <div className="grid grid-cols-2 gap-2">
+              <Field label="X1" value={x} onChange={setX} />
+              <Field label="Y1" value={y} onChange={setY} />
+              <Field label="X2" value={x2} onChange={setX2} />
+              <Field label="Y2" value={y2} onChange={setY2} />
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 gap-2">
+              <Field label="Origem X" value={x} onChange={setX} />
+              <Field label="Origem Y" value={y} onChange={setY} />
+              <Field label="Comprimento" value={length} onChange={setLength} />
+              <Field label="Ângulo" value={angle} onChange={setAngle} suffix="°" />
+            </div>
+          )}
+        </>
       ) : null}
       {error ? <p className="text-xs text-danger">{error}</p> : null}
       <Button type="submit" variant="gold" data-testid="create-feature">
@@ -362,7 +399,6 @@ function MoveForm() {
   const [x, setX] = useState("10");
   const [y, setY] = useState("0");
   const [z, setZ] = useState("0");
-  const [rz, setRz] = useState("0");
   const bodyId = useLastBodyId();
   const targetId = selection?.featureId ?? bodyId;
 
@@ -378,19 +414,153 @@ function MoveForm() {
           name: "Mover",
           targetId,
           translation: [parseMm(x) ?? 0, parseMm(y) ?? 0, parseMm(z) ?? 0],
-          rotation: [0, 0, parseMm(rz) ?? 0],
+          rotation: [0, 0, 0],
         });
       }}
     >
-      <p className="text-xs text-muted">Arraste a peça na placa para movê-la, ou informe o deslocamento. Selecionar não move o modelo.</p>
+      <p className="text-xs text-muted">Arraste a peça na mesa. Segure Shift e arraste para cima/baixo (eixo Z).</p>
       <div className="grid grid-cols-3 gap-2">
         <Field label="X" value={x} onChange={setX} />
         <Field label="Y" value={y} onChange={setY} />
         <Field label="Z" value={z} onChange={setZ} />
       </div>
-      <Field label="Rotação Z" value={rz} onChange={setRz} suffix="°" />
       <Button type="submit" variant="gold" disabled={!targetId} data-testid="create-feature">
         Aplicar
+      </Button>
+    </form>
+  );
+}
+
+function RotateForm() {
+  const rotateBody = useEditor((state) => state.rotateBody);
+  const selection = useEditor((state) => state.selection);
+  const [rz, setRz] = useState("90");
+  const bodyId = useLastBodyId();
+  const targetId = selection?.featureId ?? bodyId;
+
+  return (
+    <form
+      className="flex flex-col gap-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!targetId) return;
+        rotateBody(targetId, parseMm(rz) ?? 0);
+      }}
+    >
+      <p className="text-xs text-muted">Gira a peça ou malha em torno do eixo Z. Use o botão direito para atalhos ±90°.</p>
+      <Field label="Ângulo Z" value={rz} onChange={setRz} suffix="°" testId="input-rotate-z" />
+      <div className="grid grid-cols-2 gap-2">
+        <Button type="button" variant="line" disabled={!targetId} onClick={() => targetId && rotateBody(targetId, 90)}>
+          +90°
+        </Button>
+        <Button type="button" variant="line" disabled={!targetId} onClick={() => targetId && rotateBody(targetId, -90)}>
+          −90°
+        </Button>
+      </div>
+      <Button type="submit" variant="gold" disabled={!targetId} data-testid="create-feature">
+        Girar
+      </Button>
+    </form>
+  );
+}
+
+function SliceForm() {
+  const sliceBody = useEditor((state) => state.sliceBody);
+  const selection = useEditor((state) => state.selection);
+  const bbox = useEditor((state) => state.model?.bbox ?? null);
+  const bodyId = useLastBodyId();
+  const targetId = selection?.featureId ?? bodyId;
+  const defaultHeight = bbox ? ((bbox.min[2] + bbox.max[2]) / 2).toFixed(1) : "5";
+  const [height, setHeight] = useState(defaultHeight);
+  const [keep, setKeep] = useState<"below" | "above">("below");
+
+  return (
+    <form
+      className="flex flex-col gap-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const value = parseMm(height);
+        if (!targetId || value == null) return;
+        sliceBody(targetId, value, keep);
+      }}
+    >
+      <p className="text-xs text-muted">Corta o sólido numa altura Z. Ideal para reduzir espessura ou separar a peça.</p>
+      <Field label="Altura Z" value={height} onChange={setHeight} testId="input-slice-height" />
+      <div className="grid grid-cols-2 gap-1">
+        <Toggle active={keep === "below"} onClick={() => setKeep("below")} label="Manter abaixo" />
+        <Toggle active={keep === "above"} onClick={() => setKeep("above")} label="Manter acima" />
+      </div>
+      {bbox ? (
+        <p className="text-[11px] text-muted">
+          Peça de Z {bbox.min[2].toFixed(1)} a {bbox.max[2].toFixed(1)} mm
+        </p>
+      ) : null}
+      <Button type="submit" variant="gold" disabled={!targetId} data-testid="create-feature">
+        Cortar
+      </Button>
+    </form>
+  );
+}
+
+function AngleForm() {
+  const plane = useEditor((state) => state.plane);
+  const setPlane = useEditor((state) => state.setPlane);
+  const addSketchEntity = useEditor((state) => state.addSketchEntity);
+  const [x, setX] = useState("0");
+  const [y, setY] = useState("0");
+  const [length, setLength] = useState("30");
+  const [angle, setAngle] = useState("45");
+  const [heading, setHeading] = useState("0");
+  const [error, setError] = useState("");
+
+  function create() {
+    const origin = pair(x, y);
+    const len = parseMm(length);
+    const ang = parseMm(angle);
+    const head = parseMm(heading) ?? 0;
+    if (!origin || len == null || ang == null || len <= 0) {
+      setError("Informe o vértice, o comprimento e o ângulo.");
+      return;
+    }
+    const radA = (head * Math.PI) / 180;
+    const radB = ((head + ang) * Math.PI) / 180;
+    addSketchEntity(plane, {
+      kind: "line",
+      x1: origin[0],
+      y1: origin[1],
+      x2: origin[0] + Math.cos(radA) * len,
+      y2: origin[1] + Math.sin(radA) * len,
+    });
+    addSketchEntity(plane, {
+      kind: "line",
+      x1: origin[0],
+      y1: origin[1],
+      x2: origin[0] + Math.cos(radB) * len,
+      y2: origin[1] + Math.sin(radB) * len,
+    });
+    setError("");
+  }
+
+  return (
+    <form
+      className="flex flex-col gap-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        create();
+      }}
+    >
+      <p className="text-xs text-muted">Duas linhas a partir do mesmo vértice, com o ângulo entre elas.</p>
+      <PlaneSwitch value={plane} onChange={setPlane} />
+      <div className="grid grid-cols-2 gap-2">
+        <Field label="Vértice X" value={x} onChange={setX} />
+        <Field label="Vértice Y" value={y} onChange={setY} />
+        <Field label="Comprimento" value={length} onChange={setLength} />
+        <Field label="Ângulo" value={angle} onChange={setAngle} suffix="°" testId="input-angle" />
+        <Field label="Direção 1ª" value={heading} onChange={setHeading} suffix="°" />
+      </div>
+      {error ? <p className="text-xs text-danger">{error}</p> : null}
+      <Button type="submit" variant="gold" data-testid="create-feature">
+        Criar ângulo
       </Button>
     </form>
   );
@@ -704,6 +874,9 @@ function TextForm() {
   const [text, setText] = useState("BOBINOU");
   const [size, setSize] = useState("8");
   const [depth, setDepth] = useState("1");
+  const [border, setBorder] = useState("4");
+  const [borderHole, setBorderHole] = useState("5");
+  const [withBorder, setWithBorder] = useState(false);
   const [x, setX] = useState(String(cursor[0]));
   const [y, setY] = useState(String(cursor[1]));
   useEffect(() => {
@@ -722,11 +895,14 @@ function TextForm() {
         const height = parseMm(size);
         const thickness = parseMm(depth);
         const position = pair(x, y);
+        const pad = parseMm(border) ?? 0;
+        const hole = parseMm(borderHole) ?? 0;
         if (!text.trim() || height == null || thickness == null || !position || height <= 0 || thickness <= 0) {
           setError("Informe o texto, a altura e a profundidade.");
           return;
         }
-        if (operation !== "new" && !targetId) {
+        const op = withBorder ? "new" : operation;
+        if (op !== "new" && !targetId) {
           setError("Crie um sólido antes de gravar ou relevar.");
           return;
         }
@@ -740,21 +916,25 @@ function TextForm() {
           addFeature({
             type: "text",
             id: uid(),
-            name: "Texto",
+            name: withBorder ? "Chaveiro texto" : "Texto",
             text: text.trim(),
             size: height,
             depth: thickness,
             plane,
             position,
-            operation: operation === "new" || !targetId ? "new" : operation,
-            targetId: operation === "new" ? undefined : targetId,
+            operation: op === "new" || !targetId ? "new" : op,
+            targetId: op === "new" ? undefined : targetId,
             outers: profiles.outers,
             holes: profiles.holes,
+            border: withBorder ? Math.max(pad, 1) : 0,
+            borderHole: withBorder ? Math.max(hole, 0) : 0,
           });
         });
       }}
     >
-      <p className="text-xs leading-relaxed text-muted">Clique e arraste na placa para escolher o centro. Gravar corta a face de cima. Relevo acrescenta.</p>
+      <p className="text-xs leading-relaxed text-muted">
+        Clique na placa para posicionar. Com borda, vira um chaveiro: placa + letras + furo para argola.
+      </p>
       <label className="flex flex-col gap-1 text-[10px] uppercase tracking-[0.16em] text-muted">
         Texto
         <input data-testid="input-text" value={text} onChange={(event) => setText(event.target.value)} className="h-9 rounded-xl border border-line bg-white px-2 font-sans text-sm normal-case tracking-normal text-ink outline-none focus:border-gold" />
@@ -765,13 +945,24 @@ function TextForm() {
         <Field label="Centro X" value={x} onChange={setX} />
         <Field label="Centro Y" value={y} onChange={setY} />
       </div>
-      <div className="grid grid-cols-3 gap-1">
-        <Toggle active={operation === "cut"} onClick={() => setOperation("cut")} label="Gravar" />
-        <Toggle active={operation === "add"} onClick={() => setOperation("add")} label="Relevo" />
-        <Toggle active={operation === "new"} onClick={() => setOperation("new")} label="Solto" />
-      </div>
+      <label className="flex items-center gap-2 text-sm text-ink">
+        <input type="checkbox" checked={withBorder} onChange={(event) => setWithBorder(event.target.checked)} data-testid="text-border" />
+        Borda / chaveiro
+      </label>
+      {withBorder ? (
+        <div className="grid grid-cols-2 gap-2">
+          <Field label="Borda" value={border} onChange={setBorder} testId="input-text-border" />
+          <Field label="Furo argola" value={borderHole} onChange={setBorderHole} />
+        </div>
+      ) : (
+        <div className="grid grid-cols-3 gap-1">
+          <Toggle active={operation === "cut"} onClick={() => setOperation("cut")} label="Gravar" />
+          <Toggle active={operation === "add"} onClick={() => setOperation("add")} label="Relevo" />
+          <Toggle active={operation === "new"} onClick={() => setOperation("new")} label="Solto" />
+        </div>
+      )}
       {error ? <p className="text-xs text-danger">{error}</p> : null}
-      <Button type="submit" variant="gold" data-testid="create-feature">Colocar texto</Button>
+      <Button type="submit" variant="gold" data-testid="create-feature">{withBorder ? "Criar chaveiro" : "Colocar texto"}</Button>
     </form>
   );
 }

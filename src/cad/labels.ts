@@ -40,7 +40,13 @@ export function featureLabel(feature: Feature): string {
     case "shell":
       return `Casca ${trim(feature.thickness)} mm`;
     case "text":
-      return `Texto “${feature.text}”`;
+      return feature.border && feature.border > 0
+        ? `Texto “${feature.text}” + borda ${trim(feature.border)} mm`
+        : `Texto “${feature.text}”`;
+    case "slice":
+      return `Corte Z ${trim(feature.height)} mm (${feature.keep === "below" ? "baixo" : "cima"})`;
+    case "mesh-import":
+      return feature.name || "Malha importada";
   }
 }
 

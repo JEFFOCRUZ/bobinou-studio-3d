@@ -3,6 +3,7 @@ import { analyzeSTL, stampStlHeader, type StlReport } from "./cad/stl";
 import type { ProjectFile } from "./cad/types";
 import { getKernel } from "./cad/worker/client";
 import { AccountDialog } from "./components/AccountDialog";
+import { ContextMenu } from "./components/ContextMenu";
 import { ExportDialog } from "./components/ExportDialog";
 import { Inspector } from "./components/Inspector";
 import { LibraryDialog } from "./components/LibraryDialog";
@@ -196,6 +197,7 @@ export default function App() {
         </div>
       </div>
 
+      <ContextMenu />
       <LibraryDialog />
       <ModelsDialog />
       <AccountDialog />

@@ -4,6 +4,7 @@ import { uid } from "../cad/id";
 import { createProject } from "../cad/project";
 import { latestPullSketch } from "../cad/sketch";
 import { buildTemplate, type TemplateId, type TemplateParams } from "../cad/templates";
+import { parseObj } from "../cad/objImport";
 import type { Feature, PlaneId, ProjectFile, RebuildResult, Selection, SketchEntity, SketchFeature, Tool, Vec3 } from "../cad/types";
 import { downloadProjectFile } from "../persistence/file";
 import { deleteStoredProject, restoreLastProject, setLastProjectId, upsertProject } from "../persistence/local";
@@ -11,6 +12,7 @@ import { pushProject } from "../persistence/supabase";
 
 export type KernelPhase = { phase: "loading" | "ready" | "error"; busy: boolean; message?: string };
 export type Toast = { message: string; tone: "info" | "ok" | "error" } | null;
+export type ContextMenuState = { x: number; y: number; featureId: string | null } | null;
 
 type SketchDraft =
   | { kind: "rectangle"; centerX: number; centerY: number; width: number; height: number }
@@ -37,8 +39,14 @@ type EditorState = {
   modelsOpen: boolean;
   accountOpen: boolean;
   panelOpen: boolean;
+  contextMenu: ContextMenuState;
   confirm: { title: string; run: () => void } | null;
   setTool: (tool: Tool) => void;
+  openContextMenu: (menu: ContextMenuState) => void;
+  closeContextMenu: () => void;
+  rotateBody: (featureId: string, degrees: number) => void;
+  sliceBody: (featureId: string, height: number, keep: "below" | "above") => void;
+  importObjText: (source: string, fileName?: string) => void;
   setPlane: (plane: PlaneId) => void;
   setSelection: (selection: Selection | null) => void;
   setPanelOpen: (open: boolean) => void;
@@ -125,8 +133,11 @@ export const useEditor = create<EditorState>((set, get) => ({
   modelsOpen: false,
   accountOpen: false,
   panelOpen: true,
+  contextMenu: null,
   confirm: null,
-  setTool: (tool) => set({ tool, panelOpen: tool === "select" ? get().panelOpen : true }),
+  setTool: (tool) => set({ tool, panelOpen: tool === "select" ? get().panelOpen : true, contextMenu: null }),
+  openContextMenu: (contextMenu) => set({ contextMenu }),
+  closeContextMenu: () => set({ contextMenu: null }),
   toggleWireframe: () => set((state) => ({ wireframe: !state.wireframe })),
   setPlane: (plane) => set({ plane }),
   setSelection: (selection) => set({ selection, panelOpen: selection ? true : get().panelOpen }),
@@ -236,7 +247,6 @@ export const useEditor = create<EditorState>((set, get) => ({
   },
   moveBody: (featureId, delta) => {
     const snapped = delta.map((value) => Math.round(value * 2) / 2) as Vec3;
-    snapped[2] = Math.max(0, snapped[2]);
     if (snapped.every((value) => value === 0)) return;
     const current = get().project.features.find((feature) => feature.id === featureId);
     get().commit((project) => {
@@ -247,8 +257,39 @@ export const useEditor = create<EditorState>((set, get) => ({
           features: project.features.map((feature) => {
             if (feature.id !== featureId || (feature.type !== "box" && feature.type !== "cylinder" && feature.type !== "sphere")) return feature;
             const position = feature.position.map((value, index) => value + snapped[index]) as Vec3;
-            position[2] = Math.max(0, position[2]);
             return { ...feature, position };
+          }),
+        };
+      }
+      if (current?.type === "mesh-import") {
+        return {
+          ...project,
+          updatedAt: new Date().toISOString(),
+          features: project.features.map((feature) => {
+            if (feature.id !== featureId || feature.type !== "mesh-import") return feature;
+            return {
+              ...feature,
+              translation: feature.translation.map((value, index) => value + snapped[index]) as Vec3,
+            };
+          }),
+        };
+      }
+      if (current?.type === "text") {
+        const dx = snapped[0];
+        const dy = snapped[1];
+        if (dx === 0 && dy === 0 && snapped[2] === 0) return project;
+        const shift = (loops: [number, number][][]) => loops.map((loop) => loop.map(([x, y]) => [x + dx, y + dy] as [number, number]));
+        return {
+          ...project,
+          updatedAt: new Date().toISOString(),
+          features: project.features.map((feature) => {
+            if (feature.id !== featureId || feature.type !== "text") return feature;
+            return {
+              ...feature,
+              position: [feature.position[0] + dx, feature.position[1] + dy] as [number, number],
+              outers: shift(feature.outers),
+              holes: shift(feature.holes),
+            };
           }),
         };
       }
@@ -261,6 +302,70 @@ export const useEditor = create<EditorState>((set, get) => ({
         ],
       };
     });
+  },
+  rotateBody: (featureId, degrees) => {
+    const angle = Math.round(degrees * 10) / 10;
+    if (!angle) return;
+    const current = get().project.features.find((feature) => feature.id === featureId);
+    get().commit((project) => {
+      if (current && (current.type === "box" || current.type === "cylinder")) {
+        return {
+          ...project,
+          updatedAt: new Date().toISOString(),
+          features: project.features.map((feature) => {
+            if (feature.id !== featureId || (feature.type !== "box" && feature.type !== "cylinder")) return feature;
+            return { ...feature, rotation: [feature.rotation[0], feature.rotation[1], feature.rotation[2] + angle] as Vec3 };
+          }),
+        };
+      }
+      if (current?.type === "mesh-import") {
+        return {
+          ...project,
+          updatedAt: new Date().toISOString(),
+          features: project.features.map((feature) => {
+            if (feature.id !== featureId || feature.type !== "mesh-import") return feature;
+            return { ...feature, rotation: [feature.rotation[0], feature.rotation[1], feature.rotation[2] + angle] as Vec3 };
+          }),
+        };
+      }
+      return {
+        ...project,
+        updatedAt: new Date().toISOString(),
+        features: [
+          ...project.features,
+          { type: "transform", id: uid(), name: "Girar", targetId: featureId, translation: [0, 0, 0], rotation: [0, 0, angle] },
+        ],
+      };
+    });
+    get().flash(`Girou ${angle}°.`, "ok");
+  },
+  sliceBody: (featureId, height, keep) => {
+    get().addFeature({
+      type: "slice",
+      id: uid(),
+      name: "Corte de altura",
+      targetId: featureId,
+      height,
+      keep,
+    });
+    get().flash(`Corte em Z = ${height.toFixed(1)} mm (${keep === "below" ? "manteve abaixo" : "manteve acima"}).`, "ok");
+  },
+  importObjText: (source, fileName) => {
+    try {
+      const mesh = parseObj(source, fileName);
+      get().addFeature({
+        type: "mesh-import",
+        id: uid(),
+        name: mesh.name,
+        positions: mesh.positions,
+        indices: mesh.indices,
+        translation: [0, 0, 0],
+        rotation: [0, 0, 0],
+      });
+      get().flash(`OBJ “${mesh.name}” importado. Arraste para mover; Shift+arrastar sobe/desce.`, "ok");
+    } catch (error) {
+      get().flash(error instanceof Error ? error.message : "Falha ao importar OBJ.", "error");
+    }
   },
   placeText: (position) => {
     const snapped: [number, number] = [Math.round(position[0] * 2) / 2, Math.round(position[1] * 2) / 2];

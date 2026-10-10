@@ -228,6 +228,31 @@ export type TextFeature = {
   targetId?: string;
   outers: [number, number][][];
   holes: [number, number][][];
+  /** Padding around glyph bbox to build a plate (mm). 0 = letters only. */
+  border?: number;
+  /** Diameter of keychain ring hole when border > 0. */
+  borderHole?: number;
+};
+
+/** Cut a solid with a horizontal plane at Z = height. */
+export type SliceFeature = {
+  type: "slice";
+  id: string;
+  name: string;
+  targetId: string;
+  height: number;
+  keep: "below" | "above";
+};
+
+/** Imported triangle mesh (OBJ). Not a B-Rep solid — move/rotate/export STL only. */
+export type MeshImportFeature = {
+  type: "mesh-import";
+  id: string;
+  name: string;
+  positions: number[];
+  indices: number[];
+  translation: Vec3;
+  rotation: Vec3;
 };
 
 export type Feature = (
@@ -248,6 +273,8 @@ export type Feature = (
   | CircularPatternFeature
   | LoftFeature
   | TextFeature
+  | SliceFeature
+  | MeshImportFeature
 ) & { suppressed?: boolean };
 
 export type ProjectFile = {
@@ -306,6 +333,7 @@ export type Tool =
   | "fuse"
   | "cut"
   | "move"
+  | "rotate"
   | "fillet"
   | "chamfer"
   | "shell"
@@ -316,8 +344,10 @@ export type Tool =
   | "polygon"
   | "ellipse"
   | "arc"
+  | "angle"
   | "loft"
-  | "text";
+  | "text"
+  | "slice";
 
 export type EvalResult = {
   bbox: BBox | null;

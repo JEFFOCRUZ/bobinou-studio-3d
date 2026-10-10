@@ -37,9 +37,13 @@ export function Viewport() {
     onSketchPlane: (next) => {
       const editor = useEditor.getState();
       editor.setPlane(next);
-      editor.setTool("rectangle");
-      editor.flash(`Esboço no plano ${next}. Arraste na grade para desenhar.`);
+      // Só entra em esboço se o usuário já escolheu uma ferramenta de desenho.
+      if (editor.tool === "select" || editor.tool === "move" || editor.tool === "rotate") return;
+      if (editor.tool === "rectangle" || editor.tool === "circle" || editor.tool === "line") {
+        editor.flash(`Esboço no plano ${next}. Arraste na grade para desenhar.`);
+      }
     },
+    onContextMenu: (payload) => useEditor.getState().openContextMenu(payload),
     pullInfo: () => {
       const pull = latestPullSketch(useEditor.getState().project);
       if (!pull) return null;
@@ -191,7 +195,7 @@ export function Viewport() {
             title="Abrir esboço (R)"
             onClick={() => {
               useEditor.getState().setTool("rectangle");
-              useEditor.getState().flash("Esboço aberto. Arraste na grade ou preencha as medidas.");
+              useEditor.getState().flash("Ferramenta retângulo ativa. Arraste na grade ou preencha as medidas.");
             }}
           />
           <ViewButton testId="start-text" label="Texto" title="Texto (T)" onClick={() => useEditor.getState().setTool("text")} />

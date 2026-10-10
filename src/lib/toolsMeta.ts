@@ -41,7 +41,7 @@ export const TOOL_META: ToolMeta[] = [
     group: "select",
     icon: MousePointer2,
     shortcut: "V",
-    hint: "Seleciona faces, arestas e recursos. Esc volta para cá.",
+    hint: "Clique na mesa não desenha. Arraste a peça para mover; Shift+arrastar sobe/desce. Botão direito abre o menu.",
   },
   {
     id: "line",
@@ -75,6 +75,13 @@ export const TOOL_META: ToolMeta[] = [
     hint: "Setor circular para extrusão ou perfil.",
   },
   {
+    id: "angle",
+    label: "Ângulo",
+    group: "sketch",
+    icon: Triangle,
+    hint: "Duas linhas a partir de um vértice, com ângulo e comprimento.",
+  },
+  {
     id: "ellipse",
     label: "Elipse",
     group: "sketch",
@@ -100,7 +107,7 @@ export const TOOL_META: ToolMeta[] = [
     id: "revolve",
     label: "Revolução",
     group: "build",
-    icon: RotateCw,
+    icon: Orbit,
     hint: "Gira um perfil em torno de um eixo.",
   },
   {
@@ -181,7 +188,22 @@ export const TOOL_META: ToolMeta[] = [
     group: "modify",
     icon: Move3d,
     shortcut: "M",
-    hint: "Move o corpo selecionado. O esboço não se move sozinho.",
+    hint: "Arraste a peça. Segure Shift para subir/descer no Z.",
+  },
+  {
+    id: "rotate",
+    label: "Girar",
+    group: "modify",
+    icon: RotateCw,
+    shortcut: "G",
+    hint: "Gira a peça ou o texto em torno do eixo Z (graus).",
+  },
+  {
+    id: "slice",
+    label: "Cortar altura",
+    group: "modify",
+    icon: Scissors,
+    hint: "Corta o sólido numa altura Z — escolha manter abaixo ou acima.",
   },
   {
     id: "mirror",
