@@ -4,7 +4,7 @@ Atualizado em 10 de outubro de 2026. Última auditoria em `AUDITORIA_FUNCIONAL.m
 
 ## Estado
 
-O MVP geométrico está implementado e o cenário obrigatório passa em teste automatizado no kernel Open CASCADE. A interface do editor está ligada a esse kernel. Há catálogo **Modelos** (chaveiro, placa, quadro, vaso, plaqueta e letreiro) com parâmetros editáveis antes de gerar o B-Rep. Atalhos, dicas e status bar profissionais. Publicado em `bobinou-studio-3d` na Vercel (`jeffocruzs-projects`).
+O MVP geométrico está implementado e o cenário obrigatório passa em teste automatizado no kernel Open CASCADE. A interface do editor está ligada a esse kernel. Há catálogo **Modelos** (chaveiro, placa, quadro, vaso, plaqueta e letreiro) com parâmetros editáveis antes de gerar o B-Rep. Atalhos, dicas e status bar profissionais. Tema claro com painéis flutuantes (Grupos, ferramentas, História), viewport cinza-claro e acento azul — sem alterar os recursos. Publicado em `bobinou-studio-3d` na Vercel (`jeffocruzs-projects`).
 
 ## Decisão de kernel
 
