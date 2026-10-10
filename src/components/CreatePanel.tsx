@@ -181,6 +181,7 @@ function ExtrudeForm() {
         <Toggle active={operation === "cut"} onClick={() => setOperation("cut")} label="Cortar" />
       </div>
       {error ? <p className="text-xs text-danger">{error}</p> : null}
+      <p className="text-xs text-muted">Também dá para puxar: arraste para cima ou para baixo na área de modelagem.</p>
       <Button type="submit" variant="gold" data-testid="create-feature">
         Extrudar
       </Button>

@@ -54,6 +54,14 @@ Abra http://127.0.0.1:4317. O próximo incremento deve ser um item do `ROADMAP.m
 
 Se a sessão cair no meio de uma operação: o último commit compilável é a referência. Não deixe o worker e o `rebuild.ts` divergirem — os dois importam a mesma função.
 
+## Arquivo no computador
+
+Salvar arquivo grava uma cópia no navegador e baixa `nome.bobinou.json`. Esse JSON é o projeto editável, em milímetros. Abrir arquivo lê esse formato de volta. STL continua sendo só a malha de impressão.
+
+## Modelos
+
+Chaveiro 70 × 28 × 4 mm com furo de 5 mm. Quadro 160 × 110 × 10 mm com borda de 14 mm. A extrusão também pode ser puxada arrastando na tela com a ferramenta Extrudar.
+
 ## Uso direto
 
 Novo esboço, Texto e Bordas ficam no canto do viewport, além da barra. Clicar num plano colorido abre o esboço. Arrastar a peça move o sólido. Clicar numa aresta permite arredondar ou chanfrar só aquela borda. O texto usa a fonte Lato e pode gravar, fazer relevo ou ficar solto.

@@ -1,6 +1,7 @@
 import { LoaderCircle } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { sketchPreview } from "../cad/preview";
+import { latestPullSketch } from "../cad/sketch";
 import type { PlaneId, Tool } from "../cad/types";
 import { useEditor } from "../store/editor";
 import { createViewport, type ViewName, type ViewportApi, type ViewportHandlers } from "./createViewport";
@@ -35,6 +36,12 @@ export function Viewport() {
       editor.setTool("rectangle");
       editor.flash(`Esboço no plano ${next}. Arraste na grade para desenhar.`);
     },
+    pullInfo: () => {
+      const pull = latestPullSketch(useEditor.getState().project);
+      if (!pull) return null;
+      return { plane: pull.sketch.plane, bounds: pull.bounds, distance: pull.distance };
+    },
+    onPull: (distance) => useEditor.getState().pullExtrude(distance),
   };
 
   useEffect(() => {
@@ -77,15 +84,21 @@ export function Viewport() {
           {label.text}
         </div>
       ) : null}
-      {isDrawing(tool) ? (
+      {tool === "extrude" ? (
         <div className="absolute left-3 top-3 z-10 max-w-sm rounded-md border border-gold/40 bg-ink/90 px-3 py-2 text-xs text-paper">
-          Esboço no plano {plane}. Arraste na grade ou use as medidas à direita. Clique em Extrudar quando o perfil fechar.
+          Puxe o perfil: arraste para cima ou para baixo. A altura fica editável na árvore.
+        </div>
+      ) : isDrawing(tool) ? (
+        <div className="absolute left-3 top-3 z-10 max-w-sm rounded-md border border-gold/40 bg-ink/90 px-3 py-2 text-xs text-paper">
+          Esboço no plano {plane}. Arraste na grade ou use as medidas à direita. Depois escolha Extrudar e puxe.
         </div>
       ) : (
         <div className="absolute left-3 top-3 z-10 flex flex-wrap gap-1">
           <ViewButton testId="start-sketch" label="Novo esboço" onClick={() => { useEditor.getState().setTool("rectangle"); useEditor.getState().flash("Esboço aberto. Arraste na grade ou preencha as medidas."); }} />
           <ViewButton testId="start-text" label="Texto" onClick={() => useEditor.getState().setTool("text")} />
           <ViewButton testId="start-edge" label="Bordas" onClick={() => useEditor.getState().setTool("fillet")} />
+          <ViewButton testId="template-keychain" label="Chaveiro" onClick={() => useEditor.getState().applyTemplate("keychain")} />
+          <ViewButton testId="template-frame" label="Quadro" onClick={() => useEditor.getState().applyTemplate("frame")} />
         </div>
       )}
       <div className="absolute bottom-3 left-3 z-10 flex flex-wrap gap-1">

@@ -162,6 +162,8 @@ export type Feature =
 
 export type ProjectFile = {
   version: typeof PROJECT_VERSION;
+  /** Arquivo de projeto editável. O STL é só a malha de impressão. */
+  format?: "bobinou-studio";
   id: string;
   name: string;
   units: "mm";

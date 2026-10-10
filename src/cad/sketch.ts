@@ -1,4 +1,4 @@
-import type { LineEntity, SketchEntity } from "./types";
+import type { LineEntity, ProjectFile, SketchEntity, SketchFeature } from "./types";
 
 const JOIN_TOLERANCE_MM = 0.05;
 
@@ -37,6 +37,55 @@ export function closedLoops(lines: LineEntity[]): [number, number][][] {
   }
 
   return loops;
+}
+
+export type ProfileBounds = { width: number; height: number; cx: number; cy: number };
+
+export function profileBounds(sketch: SketchFeature): ProfileBounds | null {
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  const include = (x: number, y: number) => {
+    minX = Math.min(minX, x);
+    minY = Math.min(minY, y);
+    maxX = Math.max(maxX, x);
+    maxY = Math.max(maxY, y);
+  };
+  for (const entity of sketch.entities) {
+    if (entity.kind === "rectangle") {
+      include(entity.centerX - entity.width / 2, entity.centerY - entity.height / 2);
+      include(entity.centerX + entity.width / 2, entity.centerY + entity.height / 2);
+    } else if (entity.kind === "circle") {
+      include(entity.cx - entity.radius, entity.cy - entity.radius);
+      include(entity.cx + entity.radius, entity.cy + entity.radius);
+    } else {
+      include(entity.x1, entity.y1);
+      include(entity.x2, entity.y2);
+    }
+  }
+  if (!Number.isFinite(minX) || maxX - minX < 0.5 || maxY - minY < 0.5) return null;
+  const lines = sketch.entities.filter((entity) => entity.kind === "line");
+  const closed = sketch.entities.some((entity) => entity.kind === "rectangle" || entity.kind === "circle") || closedLoops(lines).length > 0;
+  if (!closed) return null;
+  return { width: maxX - minX, height: maxY - minY, cx: (minX + maxX) / 2, cy: (minY + maxY) / 2 };
+}
+
+export function latestPullSketch(project: ProjectFile): { sketch: SketchFeature; bounds: ProfileBounds; distance: number } | null {
+  const sketches = project.features.filter((feature) => feature.type === "sketch");
+  for (let index = sketches.length - 1; index >= 0; index -= 1) {
+    const bounds = profileBounds(sketches[index]);
+    if (!bounds) continue;
+    const used = project.features.some((feature) => feature.type === "extrude" && feature.sketchId === sketches[index].id);
+    if (!used) return { sketch: sketches[index], bounds, distance: 5 };
+  }
+  for (let index = sketches.length - 1; index >= 0; index -= 1) {
+    const bounds = profileBounds(sketches[index]);
+    if (!bounds) continue;
+    const created = project.features.find((feature) => feature.type === "extrude" && feature.sketchId === sketches[index].id && feature.operation === "new");
+    if (created?.type === "extrude") return { sketch: sketches[index], bounds, distance: created.distance };
+  }
+  return null;
 }
 
 export function entityLabel(entity: SketchEntity): string {

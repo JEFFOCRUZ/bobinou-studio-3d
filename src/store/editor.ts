@@ -1,7 +1,10 @@
 import { create } from "zustand";
 import { uid } from "../cad/id";
 import { createProject } from "../cad/project";
+import { latestPullSketch } from "../cad/sketch";
+import { templateFeatures, templateName, type TemplateId } from "../cad/templates";
 import type { Feature, PlaneId, ProjectFile, RebuildResult, Selection, SketchEntity, SketchFeature, Tool, Vec3 } from "../cad/types";
+import { downloadProjectFile } from "../persistence/file";
 import { deleteStoredProject, restoreLastProject, setLastProjectId, upsertProject } from "../persistence/local";
 import { pushProject } from "../persistence/supabase";
 
@@ -52,6 +55,8 @@ type EditorState = {
   closeProject: () => void;
   openProject: (project: ProjectFile) => void;
   save: () => Promise<void>;
+  pullExtrude: (distance: number) => void;
+  applyTemplate: (kind: TemplateId) => void;
   deleteProject: (id: string) => void;
   ask: (title: string, run: () => void) => void;
   clearConfirm: () => void;
@@ -278,10 +283,48 @@ export const useEditor = create<EditorState>((set, get) => ({
     upsertProject(project);
     setLastProjectId(project.id);
     set({ dirty: false });
+    downloadProjectFile(project);
     const cloud = await pushProject(project);
-    if (cloud.status === "saved") get().flash("Projeto salvo neste navegador e na nuvem.", "ok");
-    else if (cloud.status === "error") get().flash(`Salvo neste navegador. Nuvem: ${cloud.message}`, "error");
-    else get().flash("Projeto salvo neste navegador.", "ok");
+    if (cloud.status === "saved") get().flash("Arquivo .bobinou.json baixado. Também ficou neste navegador e na nuvem.", "ok");
+    else if (cloud.status === "error") get().flash(`Arquivo .bobinou.json baixado. Nuvem: ${cloud.message}`, "error");
+    else get().flash("Arquivo .bobinou.json baixado. Guarde-o no computador. Uma cópia ficou neste navegador.", "ok");
+  },
+  pullExtrude: (distance) => {
+    const height = Math.max(0.5, Math.round(distance * 10) / 10);
+    const project = get().project;
+    const pull = latestPullSketch(project);
+    if (!pull) {
+      get().flash("Desenhe um retângulo, círculo ou perfil fechado antes de puxar.", "error");
+      return;
+    }
+    const existing = project.features.find((feature) => feature.type === "extrude" && feature.sketchId === pull.sketch.id && feature.operation === "new");
+    if (existing && existing.type === "extrude") {
+      get().updateFeature(existing.id, { distance: height });
+      get().flash(`Extrusão puxada para ${height.toFixed(1)} mm.`, "ok");
+      return;
+    }
+    get().addFeature({
+      type: "extrude",
+      id: uid(),
+      name: "Extrusão",
+      sketchId: pull.sketch.id,
+      distance: height,
+      direction: 1,
+      operation: "new",
+    });
+    get().flash(`Perfil puxado ${height.toFixed(1)} mm. A medida continua editável.`, "ok");
+  },
+  applyTemplate: (kind) => {
+    const features = templateFeatures(kind);
+    const name = templateName(kind);
+    get().commit((project) => ({
+      ...project,
+      name: project.features.length === 0 ? name : project.name,
+      updatedAt: new Date().toISOString(),
+      features: [...project.features, ...features],
+    }));
+    set({ tool: "select", selection: { kind: "feature", featureId: features[1]?.id ?? features[0].id } });
+    get().flash(kind === "keychain" ? "Chaveiro 70 × 28 × 4 mm com furo de 5 mm. Edite as cotas na árvore." : "Quadro 160 × 110 mm, borda de 14 mm e 10 mm de espessura.", "ok");
   },
   deleteProject: (id) => {
     deleteStoredProject(id);

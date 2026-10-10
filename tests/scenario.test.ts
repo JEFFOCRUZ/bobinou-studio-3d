@@ -1,7 +1,9 @@
 import { readFileSync } from "node:fs";
 import { parse } from "opentype.js";
 import { beforeAll, describe, expect, it } from "vitest";
+import { templateFeatures } from "../src/cad/templates";
 import { evaluateProject, projectToSTEP, projectToSTL } from "../src/cad/kernel/rebuild";
+import { parseProjectFile, projectDocument } from "../src/persistence/file";
 import { textProfiles, type CadFont } from "../src/cad/textOutline";
 import { analyzeSTL, stampStlHeader } from "../src/cad/stl";
 import type { ProjectFile, Vec3 } from "../src/cad/types";
@@ -72,6 +74,27 @@ describe("cenário obrigatório de impressão", () => {
     expect(result.volume).toBeCloseTo(expected, 6);
     expect(result.bbox).not.toBeNull();
     expect(size(result.bbox!)).toEqual([60, 40, 5]);
+  });
+
+  it("grava o projeto em .bobinou.json e reabre com o mesmo volume", () => {
+    const source = project(templateFeatures("keychain"), "Chaveiro");
+    const opened = parseProjectFile(JSON.stringify(projectDocument(source)));
+    expect(opened.format).toBe("bobinou-studio");
+    expect(opened.name).toBe("Chaveiro");
+    expect(evaluateProject(opened).volume).toBeCloseTo(evaluateProject(source).volume, 6);
+    expect(() => parseProjectFile("{")).toThrow(/JSON/);
+  });
+
+  it("monta um chaveiro e um quadro com volume de impressão", () => {
+    const keychain = evaluateProject(project(templateFeatures("keychain"), "Chaveiro"));
+    expect(keychain.errors).toEqual([]);
+    expect(keychain.volume).toBeCloseTo(70 * 28 * 4 - Math.PI * 2.5 * 2.5 * 4, 4);
+    expect(keychain.bbox && keychain.bbox.max[0] - keychain.bbox.min[0]).toBeCloseTo(70, 4);
+
+    const frame = evaluateProject(project(templateFeatures("frame"), "Quadro"));
+    expect(frame.errors).toEqual([]);
+    expect(frame.volume).toBeCloseTo(160 * 110 * 10 - 132 * 82 * 10, 4);
+    expect(frame.bbox && frame.bbox.max[2] - frame.bbox.min[2]).toBeCloseTo(10, 4);
   });
 
   it("preserva o modelo ao serializar e edita a largura", () => {

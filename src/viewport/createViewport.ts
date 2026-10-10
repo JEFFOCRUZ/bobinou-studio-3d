@@ -3,6 +3,7 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { ViewHelper } from "three/examples/jsm/helpers/ViewHelper.js";
 import { planeNormal, snapMm, worldToPlane } from "../cad/planes";
 import type { BBox, BodyMesh, PlaneId, Selection, Tool, Vec3 } from "../cad/types";
+import type { ProfileBounds } from "../cad/sketch";
 import type { PreviewSegment } from "../cad/preview";
 
 export type ViewName = "front" | "top" | "right" | "iso";
@@ -17,10 +18,13 @@ export type ViewportHandlers = {
   onLabel: (label: { text: string; x: number; y: number } | null) => void;
   onMoveBody: (featureId: string, delta: Vec3) => void;
   onSketchPlane: (plane: PlaneId) => void;
+  pullInfo: () => { plane: PlaneId; bounds: ProfileBounds; distance: number } | null;
+  onPull: (distance: number) => void;
 };
 
 type Drag = { kind: "rectangle" | "circle" | "line"; start: [number, number]; pointer: number };
 type BodyDrag = { featureId: string; pointer: number; plane: THREE.Plane; start: THREE.Vector3; group: THREE.Group };
+type PullDrag = { pointer: number; startY: number; startDistance: number; mmPerPx: number; distance: number };
 type ClickRestore = { x: number; y: number; position: THREE.Vector3; target: THREE.Vector3; up: THREE.Vector3 };
 
 const ORIGIN: Vec3 = [0, 0, 0];
@@ -97,6 +101,7 @@ export function createViewport(host: HTMLElement, handlers: ViewportHandlers): V
   let meshes: THREE.Mesh[] = [];
   let drag: Drag | null = null;
   let bodyDrag: BodyDrag | null = null;
+  let pullDrag: PullDrag | null = null;
   let restore: ClickRestore | null = null;
   let frame = 0;
   let disposed = false;
@@ -267,6 +272,24 @@ export function createViewport(host: HTMLElement, handlers: ViewportHandlers): V
     if (event.button !== 0) return;
     const tool = handlers.tool();
     syncMouse(tool);
+    if (tool === "extrude") {
+      const info = handlers.pullInfo();
+      if (!info) {
+        handlers.onLabel(null);
+        return;
+      }
+      pullDrag = {
+        pointer: event.pointerId,
+        startY: event.clientY,
+        startDistance: info.distance,
+        mmPerPx: millimetersPerPixel(),
+        distance: info.distance,
+      };
+      showPullPreview(info.plane, info.bounds, info.distance);
+      controls.enabled = false;
+      renderer.domElement.setPointerCapture(event.pointerId);
+      return;
+    }
     if (drawingTool(tool)) {
       const uv = planePoint(event);
       if (!uv) return;
@@ -323,7 +346,44 @@ export function createViewport(host: HTMLElement, handlers: ViewportHandlers): V
     return raycaster.ray.intersectPlane(plane, point);
   }
 
+  function millimetersPerPixel(): number {
+    const height = host.clientHeight || 1;
+    if (orthoEnabled) return Math.max((ortho.top - ortho.bottom) / height, 0.02);
+    const distance = Math.max(active.position.distanceTo(controls.target), 10);
+    const span = 2 * Math.tan(THREE.MathUtils.degToRad(perspective.fov / 2)) * distance;
+    return Math.max(span / height, 0.02);
+  }
+
+  function showPullPreview(plane: PlaneId, bounds: ProfileBounds, distance: number) {
+    clearGroup(draftGroup);
+    const geometry = new THREE.BoxGeometry(1, 1, 1);
+    const material = new THREE.MeshStandardMaterial({ color: 0xe6d3a4, transparent: true, opacity: 0.55, roughness: 0.4, metalness: 0.08 });
+    const mesh = new THREE.Mesh(geometry, material);
+    const height = Math.max(distance, 0.2);
+    if (plane === "XY") {
+      mesh.scale.set(bounds.width, bounds.height, height);
+      mesh.position.set(bounds.cx, bounds.cy, height / 2);
+    } else if (plane === "XZ") {
+      mesh.scale.set(bounds.width, height, bounds.height);
+      mesh.position.set(bounds.cx, height / 2, bounds.cy);
+    } else {
+      mesh.scale.set(height, bounds.width, bounds.height);
+      mesh.position.set(height / 2, bounds.cx, bounds.cy);
+    }
+    draftGroup.add(mesh);
+  }
+
   function onPointerMove(event: PointerEvent) {
+    if (pullDrag && event.pointerId === pullDrag.pointer) {
+      const info = handlers.pullInfo();
+      if (!info) return;
+      const next = Math.max(0.5, pullDrag.startDistance + (pullDrag.startY - event.clientY) * pullDrag.mmPerPx);
+      pullDrag.distance = next;
+      showPullPreview(info.plane, info.bounds, next);
+      const rect = renderer.domElement.getBoundingClientRect();
+      handlers.onLabel({ text: `${next.toFixed(1)} mm`, x: event.clientX - rect.left, y: event.clientY - rect.top });
+      return;
+    }
     if (bodyDrag && event.pointerId === bodyDrag.pointer) {
       const point = planeHit(event, bodyDrag.plane);
       if (!point) return;
@@ -338,6 +398,15 @@ export function createViewport(host: HTMLElement, handlers: ViewportHandlers): V
   }
 
   function onPointerUp(event: PointerEvent) {
+    if (pullDrag && event.pointerId === pullDrag.pointer) {
+      const distance = pullDrag.distance;
+      pullDrag = null;
+      controls.enabled = true;
+      clearGroup(draftGroup);
+      handlers.onLabel(null);
+      handlers.onPull(distance);
+      return;
+    }
     if (bodyDrag && event.pointerId === bodyDrag.pointer) {
       const delta = bodyDrag.group.position;
       const featureId = bodyDrag.featureId;
@@ -380,7 +449,7 @@ export function createViewport(host: HTMLElement, handlers: ViewportHandlers): V
     const delta = clock.getDelta();
     const tool = handlers.tool();
     syncMouse(tool);
-    renderer.domElement.style.cursor = bodyDrag ? "move" : drawingTool(tool) ? "crosshair" : "default";
+    renderer.domElement.style.cursor = pullDrag ? "ns-resize" : bodyDrag ? "move" : drawingTool(tool) ? "crosshair" : "default";
     if (helper.animating) {
       helper.update(delta);
       controls.target.copy(helper.center);

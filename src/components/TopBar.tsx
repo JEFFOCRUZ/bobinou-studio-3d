@@ -1,4 +1,6 @@
-import { Download, FolderOpen, PanelRight, Redo2, Save, Undo2, UserRound } from "lucide-react";
+import { Download, FolderOpen, HardDriveDownload, PanelRight, Redo2, Save, Undo2, UserRound } from "lucide-react";
+import { useRef } from "react";
+import { parseProjectFile } from "../persistence/file";
 import { Logo } from "./Logo";
 import { Button } from "./ui/button";
 import { guardUnsaved, useEditor } from "../store/editor";
@@ -25,6 +27,9 @@ export function TopBar({
   const setPanelOpen = useEditor((state) => state.setPanelOpen);
   const panelOpen = useEditor((state) => state.panelOpen);
   const busy = useEditor((state) => state.kernel.busy);
+  const openProject = useEditor((state) => state.openProject);
+  const flash = useEditor((state) => state.flash);
+  const fileRef = useRef<HTMLInputElement>(null);
 
   return (
     <header className="flex h-14 shrink-0 items-center gap-3 border-b border-line bg-panel px-3">
@@ -50,14 +55,41 @@ export function TopBar({
         </Button>
         <Button size="sm" variant="ghost" data-testid="open-library" onClick={() => setLibraryOpen(true)}>
           <FolderOpen className="size-4" />
-          <span className="hidden md:inline">Abrir</span>
+          <span className="hidden md:inline">Biblioteca</span>
         </Button>
+        <Button size="sm" variant="ghost" data-testid="open-file" onClick={() => fileRef.current?.click()}>
+          <HardDriveDownload className="size-4" />
+          <span className="hidden lg:inline">Abrir arquivo</span>
+        </Button>
+        <input
+          ref={fileRef}
+          data-testid="project-file"
+          type="file"
+          accept=".json,.bobinou.json,application/json"
+          className="hidden"
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            event.target.value = "";
+            if (!file) return;
+            void file.text().then((text) => {
+              try {
+                const project = parseProjectFile(text);
+                guardUnsaved(() => {
+                  openProject(project);
+                  flash(`Projeto “${project.name}” aberto do computador.`, "ok");
+                });
+              } catch (error) {
+                flash(error instanceof Error ? error.message : "Não foi possível abrir o arquivo.", "error");
+              }
+            });
+          }}
+        />
         <Button size="sm" variant="ghost" data-testid="close-project" onClick={() => guardUnsaved(closeProject)}>
           Fechar
         </Button>
         <Button size="sm" variant="line" data-testid="save-project" onClick={() => void save()}>
           <Save className="size-4" />
-          Salvar
+          Salvar arquivo
         </Button>
         <Button size="sm" variant="gold" data-testid="export-stl" disabled={busy} onClick={onExportStl}>
           <Download className="size-4" />

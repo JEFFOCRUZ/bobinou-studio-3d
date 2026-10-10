@@ -26,6 +26,10 @@ export function fileSlug(name: string): string {
   return slug || "peca";
 }
 
+export function downloadText(text: string, filename: string, type = "application/json"): void {
+  downloadBytes(new TextEncoder().encode(text), filename, type);
+}
+
 export function downloadBytes(data: Uint8Array, filename: string, type: string): void {
   const blob = new Blob([data], { type });
   const url = URL.createObjectURL(blob);
