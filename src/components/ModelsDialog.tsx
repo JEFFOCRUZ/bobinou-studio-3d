@@ -45,7 +45,7 @@ export function ModelsDialog() {
       open={open}
       onOpenChange={setOpen}
       title="Modelos para personalizar"
-      description="Escolha um ponto de partida, ajuste as cotas e gere o sólido B-Rep. Depois edite na árvore como qualquer peça."
+      description="Escolha um ponto de partida, ajuste as cotas e gere. O Pacifico vem do seu 3MF e pode ser escalado, girado e cortado."
       testId="models-dialog"
       wide
     >
