@@ -2,6 +2,8 @@ import {
   draw,
   drawCircle,
   drawRectangle,
+  FaceFinder,
+  topMost,
   type EdgeFinder,
   makeBaseBox,
   makeCompound,
@@ -28,6 +30,7 @@ import type {
   ProjectFile,
   RebuildResult,
   RectangleEntity,
+  ShellFeature,
   SketchFeature,
   SphereFeature,
   TextFeature,
@@ -212,6 +215,16 @@ function applyFillet(bodies: Body[], feature: FilletFeature | ChamferFeature): v
   target.featureIds.push(feature.id);
 }
 
+function applyShell(bodies: Body[], feature: ShellFeature): void {
+  const target = lastBody(bodies, feature.targetId);
+  if (feature.thickness <= 0) throw new Error("A espessura da casca deve ser maior que zero.");
+  const shape = target.shape;
+  const finder = new FaceFinder();
+  if (feature.openTop) finder.when(topMost(shape)).parallelTo("XY");
+  target.shape = shape.shell({ thickness: feature.thickness, filter: finder });
+  target.featureIds.push(feature.id);
+}
+
 function applyText(bodies: Body[], feature: TextFeature): void {
   const text = feature.text.trim();
   if (!text) throw new Error("Digite o texto.");
@@ -294,6 +307,9 @@ export function buildProject(project: ProjectFile): Build {
         case "fillet":
         case "chamfer":
           applyFillet(bodies, feature);
+          break;
+        case "shell":
+          applyShell(bodies, feature);
           break;
         case "text":
           applyText(bodies, feature);

@@ -14,6 +14,7 @@ import {
   Square,
   Triangle,
   Type,
+  Layers,
   type LucideIcon,
 } from "lucide-react";
 import type { Tool } from "../cad/types";
@@ -48,6 +49,7 @@ const GROUPS: { title: string; tools: { id: Tool; label: string; icon: LucideIco
       { id: "move", label: "Mover", icon: Move3d },
       { id: "fillet", label: "Bordas", icon: Spline },
       { id: "chamfer", label: "Chanfro", icon: Triangle },
+      { id: "shell", label: "Casca", icon: Layers },
       { id: "text", label: "Texto", icon: Type },
     ],
   },

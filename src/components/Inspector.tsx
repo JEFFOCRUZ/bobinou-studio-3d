@@ -172,6 +172,9 @@ function FeatureFields({ feature, onChange }: { feature: Feature; onChange: (pat
       </div>
     );
   }
+  if (feature.type === "shell") {
+    return <NumberField label="Espessura" value={feature.thickness} min={0.2} onCommit={(thickness) => onChange({ thickness })} />;
+  }
   if (feature.type === "text") {
     return (
       <div className="flex flex-col gap-2">

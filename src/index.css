@@ -3,16 +3,16 @@
 @theme {
   --font-sans: "Manrope", "Segoe UI", sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
-  --color-ink: #0b0b0d;
-  --color-panel: #121214;
-  --color-elevated: #1a1a1e;
-  --color-line: #2c2c32;
-  --color-gold: #d4af37;
-  --color-gold-bright: #f0d78c;
-  --color-gold-dim: #8a7028;
-  --color-paper: #f4f1ea;
-  --color-muted: #9b978e;
-  --color-danger: #e06a5a;
+  --color-ink: #f4f5f7;
+  --color-panel: #ffffff;
+  --color-elevated: #f7f8fa;
+  --color-line: #d5d8de;
+  --color-gold: #0696d7;
+  --color-gold-bright: #35b0ea;
+  --color-gold-dim: #0678ad;
+  --color-paper: #2a2e34;
+  --color-muted: #6b7280;
+  --color-danger: #d64545;
 }
 
 html,
@@ -20,8 +20,8 @@ body,
 #root {
   height: 100%;
   margin: 0;
-  background: #0b0b0d;
-  color: #f4f1ea;
+  background: #f4f5f7;
+  color: #2a2e34;
 }
 
 body {

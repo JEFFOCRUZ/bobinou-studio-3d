@@ -206,6 +206,19 @@ describe("operações CAD", () => {
     expect(side.bbox).toEqual({ min: [-30, 0, -20], max: [30, 5, 20] });
   });
 
+  it("abre um vaso com casca e topo removido", () => {
+    const result = evaluateProject(
+      project([
+        { type: "cylinder", id: "cup", name: "Copo", radius: 20, height: 16, position: [0, 0, 0], rotation: [0, 0, 0] },
+        { type: "shell", id: "shell", name: "Casca", targetId: "cup", thickness: 2, openTop: true },
+      ]),
+    );
+    expect(result.errors).toEqual([]);
+    expect(result.volume).toBeLessThan(Math.PI * 20 * 20 * 16);
+    expect(result.volume).toBeGreaterThan(1000);
+    expect(result.bbox?.max[2]).toBeCloseTo(16, 1);
+  });
+
   it("aplica filete e chanfro sem perder o sólido", () => {
     const fillet = evaluateProject(
       project([

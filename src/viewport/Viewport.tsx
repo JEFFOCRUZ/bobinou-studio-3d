@@ -77,7 +77,7 @@ export function Viewport() {
   }, [model]);
 
   return (
-    <div className="relative min-h-0 min-w-0 flex-1 bg-[#101114]" data-testid="viewport">
+    <div className="relative min-h-0 min-w-0 flex-1 bg-[#e8eaed]" data-testid="viewport">
       <div ref={hostRef} className="absolute inset-0" />
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_45%,rgba(0,0,0,0.38))]" />
       {label ? (
@@ -95,7 +95,7 @@ export function Viewport() {
         </div>
       ) : isDrawing(tool) ? (
         <div className="absolute left-3 top-3 z-10 max-w-sm rounded-md border border-gold/40 bg-ink/90 px-3 py-2 text-xs text-paper">
-          Esboço no plano {plane}. Arraste na grade ou use as medidas à direita. Depois escolha Extrudar e puxe.
+          Esboço no plano {plane}. Arraste na grade. A peça só se move com a ferramenta Mover.
         </div>
       ) : (
         <div className="absolute left-3 top-3 z-10 flex flex-wrap gap-1">
@@ -129,7 +129,7 @@ export function Viewport() {
         </div>
       ) : null}
       {kernel.phase === "loading" ? (
-        <div className="absolute inset-0 z-20 grid place-items-center bg-[#101114]/80">
+        <div className="absolute inset-0 z-20 grid place-items-center bg-[#e8eaed]/80">
           <div className="text-center">
             <LoaderCircle className="mx-auto size-6 animate-spin text-gold" />
             <p className="mt-3 text-sm text-paper">Carregando o kernel OpenCascade</p>

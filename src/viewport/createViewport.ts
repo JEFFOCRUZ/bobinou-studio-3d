@@ -43,7 +43,7 @@ export type ViewportApi = {
 
 export function createViewport(host: HTMLElement, handlers: ViewportHandlers): ViewportApi {
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x101114);
+  scene.background = new THREE.Color(0xe8eaed);
 
   const perspective = new THREE.PerspectiveCamera(32, 1, 0.1, 5000);
   perspective.up.set(0, 0, 1);
@@ -58,7 +58,7 @@ export function createViewport(host: HTMLElement, handlers: ViewportHandlers): V
 
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-  renderer.setClearColor(0x101114, 1);
+  renderer.setClearColor(0xe8eaed, 1);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.05;
@@ -83,8 +83,8 @@ export function createViewport(host: HTMLElement, handlers: ViewportHandlers): V
   fill.position.set(-120, 90, 40);
   scene.add(fill);
 
-  const gridMajor = makeGrid(10, 200, 0x3a3a42, 0.85);
-  const gridMinor = makeGrid(1, 200, 0x26262c, 0.55);
+  const gridMajor = makeGrid(10, 200, 0xb7bcc4, 0.95);
+  const gridMinor = makeGrid(1, 200, 0xd5d8de, 0.9);
   scene.add(gridMajor, gridMinor);
   scene.add(makeAxes());
 
@@ -310,7 +310,7 @@ export function createViewport(host: HTMLElement, handlers: ViewportHandlers): V
       return;
     }
     const hit = raycastPointer(event)[0];
-    if (hit && handlers.tool() === "select") {
+    if (hit && handlers.tool() === "move") {
       const group = hit.object.parent;
       if (group instanceof THREE.Group && group.userData.featureId) {
         const point = hit.point.clone();
@@ -532,7 +532,7 @@ export function createViewport(host: HTMLElement, handlers: ViewportHandlers): V
         geometry.setIndex(new THREE.BufferAttribute(body.indices, 1));
         const selected = Boolean(selection && (selection.featureId === body.featureId || body.featureIds.includes(selection.featureId)));
         const material = new THREE.MeshStandardMaterial({
-          color: selected ? 0xe6d3a4 : 0xc8c2b4,
+          color: selected ? 0x9ec3dd : 0xb7bcc3,
           roughness: 0.42,
           metalness: 0.12,
           emissive: selected ? 0x3a2e12 : 0x000000,
@@ -707,7 +707,7 @@ function buildPlanes(group: THREE.Group) {
 }
 
 function planeMaterial(): THREE.MeshBasicMaterial {
-  return new THREE.MeshBasicMaterial({ color: 0xd4af37, transparent: true, opacity: 0.08, side: THREE.DoubleSide, depthWrite: false });
+  return new THREE.MeshBasicMaterial({ color: 0x8eb4cc, transparent: true, opacity: 0.18, side: THREE.DoubleSide, depthWrite: false });
 }
 
 function clearGroup(group: THREE.Group) {

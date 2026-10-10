@@ -27,6 +27,8 @@ export function featureLabel(feature: Feature): string {
       return feature.anchor ? `Borda ${trim(feature.radius)} mm` : `Bordas ${trim(feature.radius)} mm`;
     case "chamfer":
       return feature.anchor ? `Chanfro ${trim(feature.distance)} mm` : `Chanfros ${trim(feature.distance)} mm`;
+    case "shell":
+      return `Casca ${trim(feature.thickness)} mm`;
     case "text":
       return `Texto “${feature.text}”`;
   }

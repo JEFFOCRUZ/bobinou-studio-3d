@@ -132,6 +132,15 @@ export type ChamferFeature = {
   anchor?: Vec3;
 };
 
+export type ShellFeature = {
+  type: "shell";
+  id: string;
+  name: string;
+  targetId: string;
+  thickness: number;
+  openTop: boolean;
+};
+
 export type TextFeature = {
   type: "text";
   id: string;
@@ -158,6 +167,7 @@ export type Feature =
   | TransformFeature
   | FilletFeature
   | ChamferFeature
+  | ShellFeature
   | TextFeature;
 
 export type ProjectFile = {
@@ -218,6 +228,7 @@ export type Tool =
   | "move"
   | "fillet"
   | "chamfer"
+  | "shell"
   | "text";
 
 export type EvalResult = {

@@ -18,6 +18,7 @@ export function CreatePanel({ tool }: { tool: Tool }) {
   if (tool === "move") return <MoveForm />;
   if (tool === "fillet") return <EdgeForm kind="fillet" />;
   if (tool === "chamfer") return <EdgeForm kind="chamfer" />;
+  if (tool === "shell") return <ShellForm />;
   if (tool === "text") return <TextForm />;
   return null;
 }
@@ -359,7 +360,7 @@ function MoveForm() {
         });
       }}
     >
-      <p className="text-xs text-muted">Translação em milímetros e giro em torno de Z, no centro do sólido.</p>
+      <p className="text-xs text-muted">Arraste a peça na placa para movê-la, ou informe o deslocamento. Selecionar não move o modelo.</p>
       <div className="grid grid-cols-3 gap-2">
         <Field label="X" value={x} onChange={setX} />
         <Field label="Y" value={y} onChange={setY} />
@@ -396,6 +397,39 @@ function EdgeForm({ kind }: { kind: "fillet" | "chamfer" }) {
       <Button type="submit" variant="gold" disabled={!targetId} data-testid="create-feature">
         {kind === "fillet" ? "Arredondar bordas" : "Chanfrar bordas"}
       </Button>
+    </form>
+  );
+}
+
+function ShellForm() {
+  const addFeature = useEditor((state) => state.addFeature);
+  const [thickness, setThickness] = useState("2");
+  const [openTop, setOpenTop] = useState(true);
+  const [error, setError] = useState("");
+  const targetId = lastBodyId();
+
+  return (
+    <form
+      className="flex flex-col gap-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const wall = parseMm(thickness);
+        if (!targetId || wall == null || wall <= 0) {
+          setError("Crie um sólido e informe a espessura.");
+          return;
+        }
+        setError("");
+        addFeature({ type: "shell", id: uid(), name: "Casca", targetId, thickness: wall, openTop });
+      }}
+    >
+      <p className="text-xs leading-relaxed text-muted">Escava o sólido e deixa uma parede. Com o topo aberto vira um vaso ou uma cuba.</p>
+      <Field label="Espessura" value={thickness} onChange={setThickness} />
+      <label className="flex items-center gap-2 text-sm text-paper">
+        <input data-testid="shell-open" type="checkbox" checked={openTop} onChange={(event) => setOpenTop(event.target.checked)} />
+        Abrir a face de cima
+      </label>
+      {error ? <p className="text-xs text-danger">{error}</p> : null}
+      <Button type="submit" variant="gold" disabled={!targetId} data-testid="create-feature">Criar casca</Button>
     </form>
   );
 }
