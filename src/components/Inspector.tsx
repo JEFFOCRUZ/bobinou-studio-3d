@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { uid } from "../cad/id";
+import { alignLine } from "../cad/constraints";
 import { lineWithLength } from "../cad/sketch";
 import { loadCadFont, textProfiles } from "../cad/textOutline";
 import { featureLabel } from "../cad/labels";
@@ -141,7 +142,10 @@ function EntityFields({
   return (
     <div className="grid grid-cols-2 gap-2">
       <NumberField label="Comprimento" value={length} min={0.1} testId="prop-length" onCommit={(next) => onChange(lineWithLength(entity, next))} />
-      <span />
+      <span className="col-span-2 flex gap-1">
+        <button type="button" className="h-8 flex-1 rounded-md border border-line text-xs text-paper" onClick={() => onChange(alignLine(entity, "horizontal"))}>Horizontal</button>
+        <button type="button" className="h-8 flex-1 rounded-md border border-line text-xs text-paper" onClick={() => onChange(alignLine(entity, "vertical"))}>Vertical</button>
+      </span>
       <NumberField label="X1" value={entity.x1} onCommit={(x1) => onChange({ x1 })} />
       <NumberField label="Y1" value={entity.y1} onCommit={(y1) => onChange({ y1 })} />
       <NumberField label="X2" value={entity.x2} onCommit={(x2) => onChange({ x2 })} />
