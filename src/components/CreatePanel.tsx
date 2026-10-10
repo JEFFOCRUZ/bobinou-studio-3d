@@ -304,7 +304,7 @@ function BoxForm() {
         <Field label="Altura" value={height} onChange={setHeight} testId="input-box-h" />
       </div>
       {error ? <p className="text-xs text-danger">{error}</p> : null}
-      <Button type="submit" variant="gold" data-testid="create-feature" onClick={(event) => { event.preventDefault(); create(); }}>
+      <Button type="button" variant="gold" data-testid="create-feature" onClick={create}>
         Criar cubo
       </Button>
     </form>
@@ -453,7 +453,7 @@ function EdgeForm({ kind }: { kind: "fillet" | "chamfer" }) {
       <Field label={kind === "fillet" ? "Raio" : "Distância"} value={amount} onChange={setAmount} testId="input-edge-amount" />
       {error ? <p className="text-xs text-danger">{error}</p> : null}
       {!targetId ? <p className="text-xs text-gold">Aguardando um sólido no modelo…</p> : null}
-      <Button type="submit" variant="gold" disabled={!targetId} data-testid="create-feature" onClick={(event) => { event.preventDefault(); create(); }}>
+      <Button type="button" variant="gold" disabled={!targetId} data-testid="create-feature" onClick={create}>
         {kind === "fillet" ? "Arredondar bordas" : openShell ? "Chanfrar topo" : "Chanfrar bordas"}
       </Button>
     </form>
@@ -690,7 +690,7 @@ function ShellForm() {
       </label>
       {error ? <p className="text-xs text-danger">{error}</p> : null}
       {!targetId ? <p className="text-xs text-gold">Crie um cubo ou extrusão antes da casca.</p> : null}
-      <Button type="submit" variant="gold" disabled={!targetId} data-testid="create-feature" onClick={(event) => { event.preventDefault(); create(); }}>
+      <Button type="button" variant="gold" disabled={!targetId} data-testid="create-feature" onClick={create}>
         Criar casca
       </Button>
     </form>
