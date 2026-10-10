@@ -31,7 +31,16 @@ export type CircleEntity = {
   radius: number;
 };
 
-export type SketchEntity = LineEntity | RectangleEntity | CircleEntity;
+export type PolygonEntity = {
+  kind: "polygon";
+  id: string;
+  cx: number;
+  cy: number;
+  radius: number;
+  sides: number;
+};
+
+export type SketchEntity = LineEntity | RectangleEntity | CircleEntity | PolygonEntity;
 
 export type SketchFeature = {
   type: "sketch";
@@ -161,6 +170,15 @@ export type PatternFeature = {
   spacing: number;
 };
 
+export type CircularPatternFeature = {
+  type: "circular-pattern";
+  id: string;
+  name: string;
+  targetId: string;
+  axis: "X" | "Y" | "Z";
+  count: number;
+};
+
 export type ShellFeature = {
   type: "shell";
   id: string;
@@ -200,6 +218,7 @@ export type Feature = (
   | RevolveFeature
   | MirrorFeature
   | PatternFeature
+  | CircularPatternFeature
   | TextFeature
 ) & { suppressed?: boolean };
 
@@ -265,6 +284,8 @@ export type Tool =
   | "revolve"
   | "mirror"
   | "pattern"
+  | "circular"
+  | "polygon"
   | "text";
 
 export type EvalResult = {

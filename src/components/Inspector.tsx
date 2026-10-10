@@ -98,6 +98,14 @@ function EntityFields({
       </div>
     );
   }
+  if (entity.kind === "polygon") {
+    return (
+      <div className="grid grid-cols-2 gap-2">
+        <NumberField label="Lados" value={entity.sides} min={3} onCommit={(sides) => onChange({ sides: Math.round(sides) })} />
+        <NumberField label="Diâmetro" value={entity.radius * 2} min={0.1} onCommit={(diameter) => onChange({ radius: diameter / 2 })} />
+      </div>
+    );
+  }
   if (entity.kind === "circle") {
     return (
       <div className="grid grid-cols-2 gap-2">

@@ -15,6 +15,7 @@ export function Viewport() {
   const [ortho, setOrtho] = useState(false);
 
   const tool = useEditor((state) => state.tool);
+  const wireframe = useEditor((state) => state.wireframe);
   const plane = useEditor((state) => state.plane);
   const model = useEditor((state) => state.model);
   const selection = useEditor((state) => state.selection);
@@ -43,6 +44,7 @@ export function Viewport() {
     },
     onPull: (distance) => useEditor.getState().pullExtrude(distance),
     onPlaceText: (position) => useEditor.getState().placeText(position),
+    wireframe: () => useEditor.getState().wireframe,
     extrudeDistance: (featureId) => {
       const feature = useEditor.getState().project.features.find((item) => item.id === featureId);
       return feature?.type === "extrude" ? feature.distance : null;
@@ -86,7 +88,7 @@ export function Viewport() {
 
   useEffect(() => {
     apiRef.current?.setBodies(model?.bodies ?? [], selection);
-  }, [model, selection]);
+  }, [model, selection, wireframe]);
 
   useEffect(() => {
     apiRef.current?.setSketches(sketchPreview(project, selection));
@@ -140,6 +142,7 @@ export function Viewport() {
         <ViewButton testId="view-right" label="Lateral" onClick={() => apiRef.current?.setView("right")} />
         <ViewButton testId="view-iso" label="Iso" onClick={() => apiRef.current?.setView("iso")} />
         <ViewButton testId="view-fit" label="Ajustar" onClick={() => apiRef.current?.fit(model?.bbox ?? null)} />
+        <ViewButton testId="view-wire" label={wireframe ? "Sólido" : "Aramado"} onClick={() => useEditor.getState().toggleWireframe()} />
         <ViewButton
           testId="view-ortho"
           label={ortho ? "Perspectiva" : "Ortográfica"}

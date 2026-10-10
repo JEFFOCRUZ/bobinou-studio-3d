@@ -1,4 +1,5 @@
 import { planeNormal, planeToWorld, scale, add } from "./planes";
+import { polygonLoop } from "./sketch";
 import type { PlaneId, ProjectFile, Selection, Vec3 } from "./types";
 
 export type PreviewSegment = {
@@ -44,6 +45,9 @@ export function sketchPreview(project: ProjectFile, selection: Selection | null)
         ];
       } else if (entity.kind === "circle") {
         local = circlePoints(entity.cx, entity.cy, entity.radius);
+      } else if (entity.kind === "polygon") {
+        const loop = polygonLoop(entity.cx, entity.cy, entity.radius, entity.sides);
+        local = [...loop, loop[0]];
       } else {
         local = [
           [entity.x1, entity.y1],

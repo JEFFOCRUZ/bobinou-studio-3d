@@ -12,7 +12,10 @@ Atualizado em 10 de outubro de 2026. Não marque como concluído sem teste.
 - [x] União e subtração
 - [x] Cubo, cilindro, esfera
 - [x] Filete, chanfro, casca com topo aberto
-- [x] Revolução, espelho e padrão linear
+- [x] Revolução, espelho, padrão linear e padrão circular
+- [x] Polígono regular no esboço
+- [x] Vista aramada
+- [x] Checagem de furo pequeno e parede fina, sem fatiar
 - [x] Texto gravado ou em relevo
 - [x] Mover no plano, desfazer/refazer
 - [x] `.bobinou.json`, STL, STEP

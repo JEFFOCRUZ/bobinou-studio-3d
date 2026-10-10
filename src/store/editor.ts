@@ -14,7 +14,8 @@ export type Toast = { message: string; tone: "info" | "ok" | "error" } | null;
 type SketchDraft =
   | { kind: "rectangle"; centerX: number; centerY: number; width: number; height: number }
   | { kind: "circle"; cx: number; cy: number; radius: number }
-  | { kind: "line"; x1: number; y1: number; x2: number; y2: number };
+  | { kind: "line"; x1: number; y1: number; x2: number; y2: number }
+  | { kind: "polygon"; cx: number; cy: number; radius: number; sides: number };
 
 type EditorState = {
   project: ProjectFile;
@@ -23,6 +24,8 @@ type EditorState = {
   dirty: boolean;
   selection: Selection | null;
   tool: Tool;
+  wireframe: boolean;
+  toggleWireframe: () => void;
   plane: PlaneId;
   model: RebuildResult | null;
   kernel: KernelPhase;
@@ -107,6 +110,7 @@ export const useEditor = create<EditorState>((set, get) => ({
   dirty: false,
   selection: null,
   tool: "select",
+  wireframe: false,
   plane: "XY",
   textCursor: [0, 0],
   model: null,
@@ -117,6 +121,7 @@ export const useEditor = create<EditorState>((set, get) => ({
   panelOpen: false,
   confirm: null,
   setTool: (tool) => set({ tool, panelOpen: tool === "select" ? get().panelOpen : true }),
+  toggleWireframe: () => set((state) => ({ wireframe: !state.wireframe })),
   setPlane: (plane) => set({ plane }),
   setSelection: (selection) => set({ selection, panelOpen: selection ? true : get().panelOpen }),
   setPanelOpen: (panelOpen) => set({ panelOpen }),

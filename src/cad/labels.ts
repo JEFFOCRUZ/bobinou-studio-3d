@@ -33,6 +33,8 @@ export function featureLabel(feature: Feature): string {
       return `Espelho ${feature.plane}`;
     case "pattern":
       return `Padrão ${feature.count} × ${trim(feature.spacing)} mm`;
+    case "circular-pattern":
+      return `Padrão circular ${feature.count}`;
     case "shell":
       return `Casca ${trim(feature.thickness)} mm`;
     case "text":

@@ -18,6 +18,8 @@ import {
   FlipHorizontal2,
   Copy,
   RotateCw,
+  Hexagon,
+  Radius,
   type LucideIcon,
 } from "lucide-react";
 import type { Tool } from "../cad/types";
@@ -32,6 +34,7 @@ const GROUPS: { title: string; tools: { id: Tool; label: string; icon: LucideIco
       { id: "line", label: "Linha", icon: Slash },
       { id: "rectangle", label: "Retângulo", icon: Square },
       { id: "circle", label: "Círculo", icon: Circle },
+      { id: "polygon", label: "Polígono", icon: Hexagon },
     ],
   },
   {
@@ -56,6 +59,7 @@ const GROUPS: { title: string; tools: { id: Tool; label: string; icon: LucideIco
       { id: "revolve", label: "Revolver", icon: RotateCw },
       { id: "mirror", label: "Espelho", icon: FlipHorizontal2 },
       { id: "pattern", label: "Padrão", icon: Copy },
+      { id: "circular", label: "Circular", icon: Radius },
       { id: "text", label: "Texto", icon: Type },
     ],
   },

@@ -14,13 +14,14 @@ import {
   type Shape3D,
 } from "replicad";
 import { add, dot, planeNormal, planeToWorld, projectBBox, scale } from "../planes";
-import { closedLoops } from "../sketch";
+import { closedLoops, polygonLoop } from "../sketch";
 import type {
   BodyMesh,
   BooleanFeature,
   BoxFeature,
   ChamferFeature,
   CircleEntity,
+  CircularPatternFeature,
   CylinderFeature,
   EvalResult,
   ExtrudeFeature,
@@ -140,6 +141,15 @@ function extrudeSketch(sketch: SketchFeature, feature: ExtrudeFeature): Shape3D 
         area: Math.PI * entity.radius * entity.radius,
         probe: [entity.cx, entity.cy],
         contains: ([x, y]) => Math.hypot(x - entity.cx, y - entity.cy) < entity.radius - 0.01,
+      });
+    }
+    if (entity.kind === "polygon") {
+      const loop = polygonLoop(entity.cx, entity.cy, entity.radius, entity.sides);
+      profiles.push({
+        solid: extrudeLoop(loop, sketch, distance, direction),
+        area: Math.abs(loopArea(loop)),
+        probe: [entity.cx, entity.cy],
+        contains: (point) => pointInLoop(point, loop),
       });
     }
   }
@@ -314,6 +324,19 @@ function applyPattern(bodies: Body[], feature: PatternFeature): void {
   target.featureIds.push(feature.id);
 }
 
+function applyCircularPattern(bodies: Body[], feature: CircularPatternFeature): void {
+  const target = lastBody(bodies, feature.targetId);
+  if (feature.count < 2) throw new Error("O padrão circular precisa de pelo menos duas cópias.");
+  const seed = target.shape.clone();
+  let shape = target.shape;
+  const step = 360 / feature.count;
+  for (let index = 1; index < feature.count; index += 1) {
+    shape = shape.fuse(seed.clone().rotate(step * index, [0, 0, 0], axisVector(feature.axis)));
+  }
+  target.shape = shape;
+  target.featureIds.push(feature.id);
+}
+
 function applyShell(bodies: Body[], feature: ShellFeature): void {
   const target = lastBody(bodies, feature.targetId);
   if (feature.thickness <= 0) throw new Error("A espessura da casca deve ser maior que zero.");
@@ -419,6 +442,9 @@ export function buildProject(project: ProjectFile): Build {
           break;
         case "pattern":
           applyPattern(bodies, feature);
+          break;
+        case "circular-pattern":
+          applyCircularPattern(bodies, feature);
           break;
         case "shell":
           applyShell(bodies, feature);

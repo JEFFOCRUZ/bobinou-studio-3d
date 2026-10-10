@@ -22,6 +22,7 @@ export type ViewportHandlers = {
   onPull: (distance: number) => void;
   onPlaceText: (position: [number, number]) => void;
   sketchPoints: () => [number, number][];
+  wireframe: () => boolean;
   extrudeDistance: (featureId: string) => number | null;
   onPullFace: (featureId: string, distance: number) => void;
 };
@@ -581,6 +582,7 @@ export function createViewport(host: HTMLElement, handlers: ViewportHandlers): V
         const selected = Boolean(selection && (selection.featureId === body.featureId || body.featureIds.includes(selection.featureId)));
         const material = new THREE.MeshStandardMaterial({
           color: selected ? 0x9ec3dd : 0xb7bcc3,
+          wireframe: handlers.wireframe(),
           roughness: 0.42,
           metalness: 0.12,
           emissive: selected ? 0x3a2e12 : 0x000000,

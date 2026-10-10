@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { parse } from "opentype.js";
 import { beforeAll, describe, expect, it } from "vitest";
-import { lineWithLength } from "../src/cad/sketch";
+import { inspectPrint } from "../src/cad/print";
+import { lineWithLength, polygonLoop } from "../src/cad/sketch";
 import { templateFeatures } from "../src/cad/templates";
 import { evaluateProject, projectToSTEP, projectToSTL } from "../src/cad/kernel/rebuild";
 import { parseProjectFile, projectDocument } from "../src/persistence/file";
@@ -261,6 +262,44 @@ describe("operações CAD", () => {
     );
     expect(side.errors).toEqual([]);
     expect(side.bbox).toEqual({ min: [-30, 0, -20], max: [30, 5, 20] });
+  });
+
+  it("extruda um hexágono, repete em círculo e avisa furo pequeno", () => {
+    const hex = polygonLoop(0, 0, 10, 6);
+    const area = Math.abs(hex.reduce((sum, point, index) => {
+      const next = hex[(index + 1) % hex.length];
+      return sum + point[0] * next[1] - next[0] * point[1];
+    }, 0) / 2);
+    const extruded = evaluateProject(
+      project([
+        {
+          type: "sketch",
+          id: "sketch",
+          name: "Hex",
+          plane: "XY",
+          origin: [0, 0, 0],
+          entities: [{ kind: "polygon", id: "poly", cx: 0, cy: 0, radius: 10, sides: 6 }],
+        },
+        { type: "extrude", id: "extrude", name: "Extrusão", sketchId: "sketch", distance: 5, direction: 1, operation: "new" },
+      ]),
+    );
+    expect(extruded.errors).toEqual([]);
+    expect(extruded.volume).toBeCloseTo(area * 5, 1);
+
+    const around = evaluateProject(
+      project([
+        { type: "box", id: "box", name: "Cubo", width: 8, depth: 8, height: 8, position: [20, 0, 0], rotation: [0, 0, 0] },
+        { type: "circular-pattern", id: "ring", name: "Circular", targetId: "box", axis: "Z", count: 4 },
+      ]),
+    );
+    expect(around.errors).toEqual([]);
+    expect(around.volume).toBeCloseTo(8 * 8 * 8 * 4, 1);
+
+    const notes = inspectPrint(
+      project([{ type: "hole", id: "h", name: "Furo", diameter: 1, plane: "XY", origin: [0, 0, 0], position: [0, 0], through: true, depth: 5, targetId: "x" }]),
+      100,
+    );
+    expect(notes.some((note) => note.level === "warn" && note.message.includes("1 furo"))).toBe(true);
   });
 
   it("suprime um furo e obedece o comprimento de uma linha", () => {

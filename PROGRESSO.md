@@ -32,6 +32,7 @@ Licença do WASM: LGPL-2.1. Ver `NOTICE`.
 - Placa de fabricação 80 × 40 × 5 mm, quatro furos Ø6 mm e filete de 2 mm numa aresta. Ao reabrir o JSON e mudar a largura para 100 mm, o volume e a caixa são recalculados.
 - Revolução de 360° no plano XZ em torno de Z, espelho no plano YZ e padrão linear de 3 cópias. Checklist em `CHECKLIST.md`.
 - Suprimir um furo reconstrói a placa cheia. A cota de comprimento de uma linha move a extremidade e conserva a direção. A face de uma extrusão altera a distância ao ser puxada.
+- Hexágono extrudado, padrão circular de 4 corpos e aviso de furo menor que 2 mm. Vista aramada no viewport.
 
 `npm run build` gera o worker e `replicad_single.wasm`.
 

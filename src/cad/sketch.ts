@@ -56,7 +56,7 @@ export function profileBounds(sketch: SketchFeature): ProfileBounds | null {
     if (entity.kind === "rectangle") {
       include(entity.centerX - entity.width / 2, entity.centerY - entity.height / 2);
       include(entity.centerX + entity.width / 2, entity.centerY + entity.height / 2);
-    } else if (entity.kind === "circle") {
+    } else if (entity.kind === "circle" || entity.kind === "polygon") {
       include(entity.cx - entity.radius, entity.cy - entity.radius);
       include(entity.cx + entity.radius, entity.cy + entity.radius);
     } else {
@@ -66,7 +66,7 @@ export function profileBounds(sketch: SketchFeature): ProfileBounds | null {
   }
   if (!Number.isFinite(minX) || maxX - minX < 0.5 || maxY - minY < 0.5) return null;
   const lines = sketch.entities.filter((entity) => entity.kind === "line");
-  const closed = sketch.entities.some((entity) => entity.kind === "rectangle" || entity.kind === "circle") || closedLoops(lines).length > 0;
+  const closed = sketch.entities.some((entity) => entity.kind === "rectangle" || entity.kind === "circle" || entity.kind === "polygon") || closedLoops(lines).length > 0;
   if (!closed) return null;
   return { width: maxX - minX, height: maxY - minY, cx: (minX + maxX) / 2, cy: (minY + maxY) / 2 };
 }
@@ -88,6 +88,16 @@ export function latestPullSketch(project: ProjectFile): { sketch: SketchFeature;
   return null;
 }
 
+export function polygonLoop(cx: number, cy: number, radius: number, sides: number): [number, number][] {
+  const count = Math.max(3, Math.round(sides));
+  const loop: [number, number][] = [];
+  for (let index = 0; index < count; index += 1) {
+    const angle = -Math.PI / 2 + (index / count) * Math.PI * 2;
+    loop.push([cx + Math.cos(angle) * radius, cy + Math.sin(angle) * radius]);
+  }
+  return loop;
+}
+
 export function lineWithLength(entity: LineEntity, length: number): { x2: number; y2: number } {
   const dx = entity.x2 - entity.x1;
   const dy = entity.y2 - entity.y1;
@@ -102,6 +112,7 @@ export function entityLabel(entity: SketchEntity): string {
     return `Retângulo ${trim(entity.width)} × ${trim(entity.height)}`;
   }
   if (entity.kind === "circle") return `Círculo Ø${trim(entity.radius * 2)}`;
+  if (entity.kind === "polygon") return `Polígono ${entity.sides} Ø${trim(entity.radius * 2)}`;
   return "Linha";
 }
 

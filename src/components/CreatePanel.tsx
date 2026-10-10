@@ -22,6 +22,8 @@ export function CreatePanel({ tool }: { tool: Tool }) {
   if (tool === "revolve") return <RevolveForm />;
   if (tool === "mirror") return <MirrorForm />;
   if (tool === "pattern") return <PatternForm />;
+  if (tool === "circular") return <CircularForm />;
+  if (tool === "polygon") return <PolygonForm />;
   if (tool === "text") return <TextForm />;
   return null;
 }
@@ -476,6 +478,51 @@ function PatternForm() {
         {(["X", "Y", "Z"] as const).map((item) => <Toggle key={item} active={axis === item} onClick={() => setAxis(item)} label={item} />)}
       </div>
       <Button type="submit" variant="gold" disabled={!targetId} data-testid="create-feature">Repetir</Button>
+    </form>
+  );
+}
+
+function CircularForm() {
+  const addFeature = useEditor((state) => state.addFeature);
+  const [count, setCount] = useState("4");
+  const [axis, setAxis] = useState<"X" | "Y" | "Z">("Z");
+  const targetId = lastBodyId();
+  return (
+    <form className="flex flex-col gap-3" onSubmit={(event) => {
+      event.preventDefault();
+      const copies = parseMm(count);
+      if (!targetId || copies == null || copies < 2) return;
+      addFeature({ type: "circular-pattern", id: uid(), name: "Padrão circular", targetId, axis, count: Math.round(copies) });
+    }}>
+      <p className="text-xs text-muted">Repete o sólido em volta do eixo, fechando a volta. Afaste a peça do eixo para as cópias não se sobreporem.</p>
+      <Field label="Quantidade" value={count} onChange={setCount} suffix="" />
+      <div className="grid grid-cols-3 gap-1">
+        {(["X", "Y", "Z"] as const).map((item) => <Toggle key={item} active={axis === item} onClick={() => setAxis(item)} label={item} />)}
+      </div>
+      <Button type="submit" variant="gold" disabled={!targetId} data-testid="create-feature">Repetir em volta</Button>
+    </form>
+  );
+}
+
+function PolygonForm() {
+  const plane = useEditor((state) => state.plane);
+  const addSketchEntity = useEditor((state) => state.addSketchEntity);
+  const [sides, setSides] = useState("6");
+  const [diameter, setDiameter] = useState("20");
+  return (
+    <form className="flex flex-col gap-3" onSubmit={(event) => {
+      event.preventDefault();
+      const count = parseMm(sides);
+      const size = parseMm(diameter);
+      if (count == null || size == null || count < 3 || size <= 0) return;
+      addSketchEntity(plane, { kind: "polygon", cx: 0, cy: 0, radius: size / 2, sides: Math.round(count) });
+    }}>
+      <p className="text-xs text-muted">Polígono regular no plano {plane}. O diâmetro é o da circunferência que passa pelos vértices.</p>
+      <div className="grid grid-cols-2 gap-2">
+        <Field label="Lados" value={sides} onChange={setSides} suffix="" />
+        <Field label="Diâmetro" value={diameter} onChange={setDiameter} />
+      </div>
+      <Button type="submit" variant="gold" data-testid="create-feature">Criar polígono</Button>
     </form>
   );
 }
