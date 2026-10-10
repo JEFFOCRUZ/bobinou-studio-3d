@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { uid } from "../cad/id";
 import { loadCadFont, textProfiles } from "../cad/textOutline";
 import type { ExtrudeOp, PlaneId, Tool } from "../cad/types";
@@ -116,7 +116,7 @@ function ExtrudeForm() {
   const sketches = project.features.filter((feature) => feature.type === "sketch");
   const [sketchId, setSketchId] = useState(sketches.at(-1)?.id ?? "");
   const [distance, setDistance] = useState("5");
-  const [direction, setDirection] = useState<1 | -1>(1);
+  const direction = 1 as const;
   const [operation, setOperation] = useState<ExtrudeOp>("new");
   const [error, setError] = useState("");
 
@@ -171,10 +171,7 @@ function ExtrudeForm() {
         </select>
       </label>
       <Field label="Distância" value={distance} onChange={setDistance} testId="input-distance" />
-      <div className="grid grid-cols-2 gap-1">
-        <Toggle active={direction === 1} onClick={() => setDirection(1)} label="+ Normal" />
-        <Toggle active={direction === -1} onClick={() => setDirection(-1)} label="− Normal" />
-      </div>
+      <p className="text-xs text-muted">A extrusão sobe a partir da placa. A peça não atravessa para baixo.</p>
       <div className="grid grid-cols-3 gap-1">
         <Toggle active={operation === "new"} onClick={() => setOperation("new")} label="Novo" />
         <Toggle active={operation === "add"} onClick={() => setOperation("add")} label="Unir" />
@@ -406,11 +403,16 @@ function EdgeForm({ kind }: { kind: "fillet" | "chamfer" }) {
 function TextForm() {
   const addFeature = useEditor((state) => state.addFeature);
   const plane = useEditor((state) => state.plane);
+  const cursor = useEditor((state) => state.textCursor);
   const [text, setText] = useState("BOBINOU");
   const [size, setSize] = useState("8");
   const [depth, setDepth] = useState("1");
-  const [x, setX] = useState("0");
-  const [y, setY] = useState("0");
+  const [x, setX] = useState(String(cursor[0]));
+  const [y, setY] = useState(String(cursor[1]));
+  useEffect(() => {
+    setX(String(cursor[0]));
+    setY(String(cursor[1]));
+  }, [cursor]);
   const [operation, setOperation] = useState<"cut" | "add" | "new">("cut");
   const [error, setError] = useState("");
   const targetId = lastBodyId();
@@ -455,7 +457,7 @@ function TextForm() {
         });
       }}
     >
-      <p className="text-xs leading-relaxed text-muted">Texto em milímetros no plano {plane}. Gravar corta a face de cima. Relevo acrescenta.</p>
+      <p className="text-xs leading-relaxed text-muted">Clique e arraste na placa para escolher o centro. Gravar corta a face de cima. Relevo acrescenta.</p>
       <label className="flex flex-col gap-1 text-[10px] uppercase tracking-[0.16em] text-muted">
         Texto
         <input data-testid="input-text" value={text} onChange={(event) => setText(event.target.value)} className="h-9 rounded-md border border-line bg-ink px-2 font-sans text-sm normal-case tracking-normal text-paper outline-none focus:border-gold" />

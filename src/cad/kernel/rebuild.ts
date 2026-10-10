@@ -148,7 +148,7 @@ function makePrimitive(feature: BoxFeature | CylinderFeature | SphereFeature): S
     return place(makeCylinder(feature.radius, feature.height, [0, 0, 0], [0, 0, 1]), feature.position, feature.rotation);
   }
   if (feature.radius <= 0) throw new Error("A esfera precisa de um raio positivo.");
-  return makeSphere(feature.radius).translate(feature.position);
+  return makeSphere(feature.radius).translate([feature.position[0], feature.position[1], feature.position[2] + feature.radius]);
 }
 
 function lastBody(bodies: Body[], targetId?: string): Body {

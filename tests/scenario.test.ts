@@ -173,6 +173,7 @@ describe("operações CAD", () => {
 
     const sphere = evaluateProject(project([{ type: "sphere", id: "s", name: "Esfera", radius: 10, position: [0, 0, 0] }]));
     expect(sphere.volume).toBeCloseTo((4 / 3) * Math.PI * 1000, 3);
+    expect(sphere.bbox?.min[2]).toBeGreaterThanOrEqual(-1e-4);
   });
 
   it("subtrai um sólido de outro e extruda no plano XZ", () => {

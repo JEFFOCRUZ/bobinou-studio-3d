@@ -42,6 +42,7 @@ export function Viewport() {
       return { plane: pull.sketch.plane, bounds: pull.bounds, distance: pull.distance };
     },
     onPull: (distance) => useEditor.getState().pullExtrude(distance),
+    onPlaceText: (position) => useEditor.getState().placeText(position),
   };
 
   useEffect(() => {
@@ -84,7 +85,11 @@ export function Viewport() {
           {label.text}
         </div>
       ) : null}
-      {tool === "extrude" ? (
+      {tool === "text" ? (
+        <div className="absolute left-3 top-3 z-10 max-w-sm rounded-md border border-gold/40 bg-ink/90 px-3 py-2 text-xs text-paper">
+          Clique e arraste na placa para posicionar o texto. Ele fica sobre a face, sem atravessar para baixo.
+        </div>
+      ) : tool === "extrude" ? (
         <div className="absolute left-3 top-3 z-10 max-w-sm rounded-md border border-gold/40 bg-ink/90 px-3 py-2 text-xs text-paper">
           Puxe o perfil: arraste para cima ou para baixo. A altura fica editável na árvore.
         </div>

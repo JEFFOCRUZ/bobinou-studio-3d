@@ -50,7 +50,9 @@ type EditorState = {
   addFeature: (feature: Feature) => void;
   removeSelection: () => void;
   booleanOp: (operation: "fuse" | "cut") => void;
+  textCursor: [number, number];
   moveBody: (featureId: string, delta: Vec3) => void;
+  placeText: (position: [number, number]) => void;
   newProject: () => void;
   closeProject: () => void;
   openProject: (project: ProjectFile) => void;
@@ -104,6 +106,7 @@ export const useEditor = create<EditorState>((set, get) => ({
   selection: null,
   tool: "select",
   plane: "XY",
+  textCursor: [0, 0],
   model: null,
   kernel: { phase: "loading", busy: false },
   toast: null,
@@ -219,6 +222,7 @@ export const useEditor = create<EditorState>((set, get) => ({
   },
   moveBody: (featureId, delta) => {
     const snapped = delta.map((value) => Math.round(value * 2) / 2) as Vec3;
+    snapped[2] = Math.max(0, snapped[2]);
     if (snapped.every((value) => value === 0)) return;
     const current = get().project.features.find((feature) => feature.id === featureId);
     get().commit((project) => {
@@ -226,11 +230,12 @@ export const useEditor = create<EditorState>((set, get) => ({
         return {
           ...project,
           updatedAt: new Date().toISOString(),
-          features: project.features.map((feature) =>
-            feature.id === featureId && (feature.type === "box" || feature.type === "cylinder" || feature.type === "sphere")
-              ? { ...feature, position: feature.position.map((value, index) => value + snapped[index]) as Vec3 }
-              : feature,
-          ),
+          features: project.features.map((feature) => {
+            if (feature.id !== featureId || (feature.type !== "box" && feature.type !== "cylinder" && feature.type !== "sphere")) return feature;
+            const position = feature.position.map((value, index) => value + snapped[index]) as Vec3;
+            position[2] = Math.max(0, position[2]);
+            return { ...feature, position };
+          }),
         };
       }
       return {
@@ -238,11 +243,25 @@ export const useEditor = create<EditorState>((set, get) => ({
         updatedAt: new Date().toISOString(),
         features: [
           ...project.features,
-          { type: "transform", id: uid(), name: "Mover", targetId: featureId, translation: snapped, rotation: [0, 0, 0] },
+          { type: "transform", id: uid(), name: "Mover", targetId: featureId, translation: [snapped[0], snapped[1], snapped[2]], rotation: [0, 0, 0] },
         ],
       };
     });
-    get().flash("Peça movida. Arraste de novo ou edite o deslocamento na árvore.", "ok");
+  },
+  placeText: (position) => {
+    const snapped: [number, number] = [Math.round(position[0] * 2) / 2, Math.round(position[1] * 2) / 2];
+    set({ textCursor: snapped });
+    const project = get().project;
+    const selected = get().selection;
+    const chosen =
+      project.features.find((feature) => feature.type === "text" && selected?.featureId === feature.id) ??
+      [...project.features].reverse().find((feature) => feature.type === "text");
+    if (!chosen || chosen.type !== "text") return;
+    const dx = snapped[0] - chosen.position[0];
+    const dy = snapped[1] - chosen.position[1];
+    if (dx === 0 && dy === 0) return;
+    const shift = (loops: [number, number][][]) => loops.map((loop) => loop.map(([x, y]) => [x + dx, y + dy] as [number, number]));
+    get().updateFeature(chosen.id, { position: snapped, outers: shift(chosen.outers), holes: shift(chosen.holes) });
   },
   booleanOp: (operation) => {
     const bodies = get().model?.bodies ?? [];
