@@ -69,7 +69,12 @@ function SelectionProperties() {
   return (
     <div className="flex flex-col gap-3">
       {selection.kind === "face" && feature?.type === "extrude" ? (
-        <NumberField label="Puxar face" value={feature.distance} min={0.5} testId="pull-face" onCommit={(distance) => useEditor.getState().pullFace(feature.id, distance)} />
+        <NumberField
+          label={selection.normal && Math.abs(selection.normal[2]) < 0.6 ? "Deslocar face" : "Puxar face"}
+          value={selection.normal && Math.abs(selection.normal[2]) < 0.6 ? 0 : feature.distance}
+          testId="pull-face"
+          onCommit={(value) => useEditor.getState().pullFace(feature.id, value, selection.kind === "face" ? selection.normal : undefined)}
+        />
       ) : null}
       {selection.kind === "face" && feature?.type !== "extrude" ? <p className="text-xs text-gold">Face selecionada. Arraste na vertical para puxar se for o topo de uma extrusão.</p> : null}
       {selection.kind === "edge" ? <EdgeAction anchor={selection.anchor} featureId={selection.featureId} /> : null}

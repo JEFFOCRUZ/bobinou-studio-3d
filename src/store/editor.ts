@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { lateralPatch } from "../cad/faceEdit";
 import { uid } from "../cad/id";
 import { createProject } from "../cad/project";
 import { latestPullSketch } from "../cad/sketch";
@@ -62,7 +63,7 @@ type EditorState = {
   save: () => Promise<void>;
   pullExtrude: (distance: number) => void;
   applyTemplate: (kind: TemplateId) => void;
-  pullFace: (featureId: string, distance: number) => void;
+  pullFace: (featureId: string, distance: number, normal?: Vec3) => void;
   toggleSuppressed: (featureId: string) => void;
   deleteProject: (id: string) => void;
   ask: (title: string, run: () => void) => void;
@@ -340,14 +341,31 @@ export const useEditor = create<EditorState>((set, get) => ({
     });
     get().flash(`Perfil puxado ${height.toFixed(1)} mm. A medida continua editável.`, "ok");
   },
-  pullFace: (featureId, distance) => {
-    const feature = get().project.features.find((item) => item.id === featureId);
+  pullFace: (featureId, distance, normal) => {
+    const project = get().project;
+    const feature = project.features.find((item) => item.id === featureId);
     if (!feature || feature.type !== "extrude") {
-      get().flash("Esta face não é o topo de uma extrusão. Puxe o perfil ou edite a cota na árvore.", "error");
+      get().flash("Esta face não pertence a uma extrusão editável.", "error");
       return;
     }
-    const next = Math.max(0.5, Math.round(distance * 10) / 10);
-    get().updateFeature(featureId, { distance: next });
+    const vertical = !normal || Math.abs(normal[2]) >= 0.6;
+    if (vertical) {
+      const next = Math.max(0.5, Math.round(distance * 10) / 10);
+      get().updateFeature(featureId, { distance: next });
+      return;
+    }
+    const sketch = project.features.find((item) => item.id === feature.sketchId && item.type === "sketch");
+    const rect = sketch?.type === "sketch" ? sketch.entities.find((entity) => entity.kind === "rectangle") : undefined;
+    if (!sketch || sketch.type !== "sketch" || sketch.plane !== "XY" || !rect || rect.kind !== "rectangle") {
+      get().flash("A face lateral só empurra um retângulo no plano XY.", "error");
+      return;
+    }
+    const patch = lateralPatch(rect, normal, distance);
+    if (!patch) {
+      get().flash("Não deu para deslocar essa face.", "error");
+      return;
+    }
+    get().updateEntity(sketch.id, rect.id, patch);
   },
   toggleSuppressed: (featureId) => {
     get().commit((project) => ({

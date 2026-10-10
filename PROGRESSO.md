@@ -33,6 +33,7 @@ Licença do WASM: LGPL-2.1. Ver `NOTICE`.
 - Revolução de 360° no plano XZ em torno de Z, espelho no plano YZ e padrão linear de 3 cópias. Checklist em `CHECKLIST.md`.
 - Suprimir um furo reconstrói a placa cheia. A cota de comprimento de uma linha move a extremidade e conserva a direção. A face de uma extrusão altera a distância ao ser puxada.
 - Hexágono extrudado, padrão circular de 4 corpos e aviso de furo menor que 2 mm. Vista aramada no viewport.
+- Empurrar a face +X de um retângulo 60 mm aumenta a largura para 70 mm e mantém a face oposta em x = −30. A extrusão e o furo que dependem do esboço são reconstruídos.
 
 `npm run build` gera o worker e `replicad_single.wasm`.
 

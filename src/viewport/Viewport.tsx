@@ -49,7 +49,7 @@ export function Viewport() {
       const feature = useEditor.getState().project.features.find((item) => item.id === featureId);
       return feature?.type === "extrude" ? feature.distance : null;
     },
-    onPullFace: (featureId, distance) => useEditor.getState().pullFace(featureId, distance),
+    onPullFace: (featureId, value, normal) => useEditor.getState().pullFace(featureId, value, normal),
     sketchPoints: () => {
       const state = useEditor.getState();
       const points: [number, number][] = [];

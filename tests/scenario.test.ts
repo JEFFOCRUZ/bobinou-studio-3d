@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { parse } from "opentype.js";
 import { beforeAll, describe, expect, it } from "vitest";
+import { pushRectangleFace } from "../src/cad/faceEdit";
 import { inspectPrint } from "../src/cad/print";
 import { lineWithLength, polygonLoop } from "../src/cad/sketch";
 import { templateFeatures } from "../src/cad/templates";
@@ -262,6 +263,28 @@ describe("operações CAD", () => {
     );
     expect(side.errors).toEqual([]);
     expect(side.bbox).toEqual({ min: [-30, 0, -20], max: [30, 5, 20] });
+  });
+
+  it("empurra a face lateral e mantém a face oposta", () => {
+    const rect = { kind: "rectangle" as const, id: "r", centerX: 0, centerY: 0, width: 60, height: 40 };
+    const patch = pushRectangleFace(rect, "x", 1, 10);
+    expect(patch).toEqual({ width: 70, centerX: 5 });
+    const plate = project([
+      {
+        type: "sketch",
+        id: "sketch",
+        name: "Placa",
+        plane: "XY",
+        origin: [0, 0, 0],
+        entities: [{ ...rect, ...patch }],
+      },
+      { type: "extrude", id: "extrude", name: "Extrusão", sketchId: "sketch", distance: 5, direction: 1, operation: "new" },
+    ]);
+    const result = evaluateProject(plate);
+    expect(result.errors).toEqual([]);
+    expect(result.volume).toBeCloseTo(70 * 40 * 5, 3);
+    expect(result.bbox?.min[0]).toBeCloseTo(-30, 3);
+    expect(result.bbox?.max[0]).toBeCloseTo(40, 3);
   });
 
   it("extruda um hexágono, repete em círculo e avisa furo pequeno", () => {

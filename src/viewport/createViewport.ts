@@ -24,14 +24,14 @@ export type ViewportHandlers = {
   sketchPoints: () => [number, number][];
   wireframe: () => boolean;
   extrudeDistance: (featureId: string) => number | null;
-  onPullFace: (featureId: string, distance: number) => void;
+  onPullFace: (featureId: string, value: number, normal: Vec3) => void;
 };
 
 type Drag = { kind: "rectangle" | "circle" | "line"; start: [number, number]; pointer: number };
 type BodyDrag = { featureId: string; pointer: number; plane: THREE.Plane; start: THREE.Vector3; group: THREE.Group };
 type PullDrag = { pointer: number; startY: number; startDistance: number; mmPerPx: number; distance: number };
 type TextDrag = { pointer: number };
-type FacePull = { pointer: number; featureId: string; startY: number; startDistance: number; mmPerPx: number; distance: number; moved: boolean };
+type FacePull = { pointer: number; featureId: string; startY: number; startDistance: number; mmPerPx: number; value: number; moved: boolean; normal: Vec3 };
 type ClickRestore = { x: number; y: number; position: THREE.Vector3; target: THREE.Vector3; up: THREE.Vector3 };
 
 const ORIGIN: Vec3 = [0, 0, 0];
@@ -335,8 +335,9 @@ export function createViewport(host: HTMLElement, handlers: ViewportHandlers): V
     if (hit && tool === "select") {
       const featureId = String((hit.object.parent as THREE.Object3D | null)?.userData.featureId ?? hit.object.userData.featureId ?? "");
       const distance = featureId ? handlers.extrudeDistance(featureId) : null;
-      if (featureId && distance != null) {
-        facePull = { pointer: event.pointerId, featureId, startY: event.clientY, startDistance: distance, mmPerPx: millimetersPerPixel(), distance, moved: false };
+      const frame = faceFrame(hit);
+      if (featureId && distance != null && frame) {
+        facePull = { pointer: event.pointerId, featureId, startY: event.clientY, startDistance: distance, mmPerPx: millimetersPerPixel(), value: distance, moved: false, normal: frame.normal };
         controls.enabled = false;
         renderer.domElement.setPointerCapture(event.pointerId);
         return;
@@ -432,11 +433,13 @@ export function createViewport(host: HTMLElement, handlers: ViewportHandlers): V
       return;
     }
     if (facePull && event.pointerId === facePull.pointer) {
-      const next = Math.max(0.5, facePull.startDistance + (facePull.startY - event.clientY) * facePull.mmPerPx);
-      facePull.distance = next;
+      const outward = (facePull.startY - event.clientY) * facePull.mmPerPx;
+      const vertical = Math.abs(facePull.normal[2]) >= 0.6;
+      const sign = Math.abs(facePull.normal[0]) >= Math.abs(facePull.normal[1]) ? Math.sign(facePull.normal[0]) || 1 : Math.sign(facePull.normal[1]) || 1;
+      facePull.value = vertical ? Math.max(0.5, facePull.startDistance + outward) : outward * sign;
       facePull.moved = Math.abs(event.clientY - facePull.startY) > 4;
       const rect = renderer.domElement.getBoundingClientRect();
-      handlers.onLabel({ text: `Face ${next.toFixed(1)} mm`, x: event.clientX - rect.left, y: event.clientY - rect.top });
+      handlers.onLabel({ text: vertical ? `Altura ${facePull.value.toFixed(1)} mm` : `Face ${facePull.value.toFixed(1)} mm`, x: event.clientX - rect.left, y: event.clientY - rect.top });
       return;
     }
     if (pullDrag && event.pointerId === pullDrag.pointer) {
@@ -477,7 +480,7 @@ export function createViewport(host: HTMLElement, handlers: ViewportHandlers): V
       facePull = null;
       controls.enabled = true;
       handlers.onLabel(null);
-      if (pull.moved) handlers.onPullFace(pull.featureId, pull.distance);
+      if (pull.moved) handlers.onPullFace(pull.featureId, pull.value, pull.normal);
       else pick(event);
       return;
     }
