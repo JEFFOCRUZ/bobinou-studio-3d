@@ -241,7 +241,7 @@ export function createViewport(host: HTMLElement, handlers: ViewportHandlers): V
     raycaster.setFromCamera(ndc, active);
     const hit = raycaster.intersectObjects(meshes, false)[0];
     const edge = nearestEdge(event);
-    if (edge && (!hit || edge.distance < 8)) {
+    if (edge && (!hit || edge.distance < 14)) {
       handlers.onSelect({ kind: "edge", featureId: edge.featureId, edgeId: edge.edgeId, anchor: edge.anchor });
       return;
     }
@@ -290,7 +290,7 @@ export function createViewport(host: HTMLElement, handlers: ViewportHandlers): V
         }
       }
     }
-    return best && best.distance <= 10 ? best : null;
+    return best && best.distance <= 16 ? best : null;
   }
 
   function onPointerDown(event: PointerEvent) {

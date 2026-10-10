@@ -399,9 +399,14 @@ function MoveForm() {
 function EdgeForm({ kind }: { kind: "fillet" | "chamfer" }) {
   const addFeature = useEditor((state) => state.addFeature);
   const flash = useEditor((state) => state.flash);
-  const [amount, setAmount] = useState("1");
+  const project = useEditor((state) => state.project);
+  const bbox = useEditor((state) => state.model?.bbox ?? null);
+  const [amount, setAmount] = useState("0.8");
   const [error, setError] = useState("");
   const targetId = useLastBodyId();
+  const openShell = targetId
+    ? [...project.features].reverse().find((feature) => feature.type === "shell" && !feature.suppressed && feature.openTop && feature.targetId === targetId)
+    : undefined;
 
   function create() {
     const value = parseMm(amount);
@@ -414,12 +419,22 @@ function EdgeForm({ kind }: { kind: "fillet" | "chamfer" }) {
       return;
     }
     setError("");
+    // Após casca aberta, chanfro em todas as arestas costuma falhar no OCCT — usa a aresta do topo externo.
+    const anchor =
+      openShell && bbox
+        ? ([((bbox.min[0] + bbox.max[0]) / 2), bbox.min[1], bbox.max[2]] as [number, number, number])
+        : undefined;
     addFeature(
       kind === "fillet"
-        ? { type: "fillet", id: uid(), name: "Filete", targetId, radius: value }
-        : { type: "chamfer", id: uid(), name: "Chanfro", targetId, distance: value },
+        ? { type: "fillet", id: uid(), name: "Filete", targetId, radius: value, anchor }
+        : { type: "chamfer", id: uid(), name: "Chanfro", targetId, distance: value, anchor },
     );
-    flash(kind === "fillet" ? `Filete de ${value} mm aplicado.` : `Chanfro de ${value} mm aplicado.`, "ok");
+    flash(
+      kind === "fillet"
+        ? `Filete de ${value} mm aplicado${anchor ? " na borda do topo" : ""}.`
+        : `Chanfro de ${value} mm aplicado${anchor ? " na borda do topo" : ""}.`,
+      "ok",
+    );
   }
 
   return (
@@ -431,13 +446,15 @@ function EdgeForm({ kind }: { kind: "fillet" | "chamfer" }) {
       }}
     >
       <p className="text-xs text-muted">
-        Aplica em todas as bordas do sólido. Depois de uma casca aberta, prefira clicar numa aresta com Selecionar e chanfrar só ela — o kernel costuma falhar em todas de uma vez.
+        {openShell
+          ? "Há uma casca com topo aberto: o comando aplica o corte na borda do topo (mais estável). Para outra aresta, clique nela com Selecionar."
+          : "Aplica em todas as bordas do sólido. Para uma borda só, clique nela com Selecionar e use o painel."}
       </p>
       <Field label={kind === "fillet" ? "Raio" : "Distância"} value={amount} onChange={setAmount} testId="input-edge-amount" />
       {error ? <p className="text-xs text-danger">{error}</p> : null}
       {!targetId ? <p className="text-xs text-gold">Aguardando um sólido no modelo…</p> : null}
       <Button type="submit" variant="gold" disabled={!targetId} data-testid="create-feature" onClick={(event) => { event.preventDefault(); create(); }}>
-        {kind === "fillet" ? "Arredondar bordas" : "Chanfrar bordas"}
+        {kind === "fillet" ? "Arredondar bordas" : openShell ? "Chanfrar topo" : "Chanfrar bordas"}
       </Button>
     </form>
   );
