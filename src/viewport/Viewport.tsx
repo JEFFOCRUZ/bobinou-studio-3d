@@ -15,6 +15,7 @@ export function Viewport() {
   const fitted = useRef(false);
   const [label, setLabel] = useState<{ text: string; x: number; y: number } | null>(null);
   const [ortho, setOrtho] = useState(false);
+  const [glError, setGlError] = useState<string | null>(null);
 
   const tool = useEditor((state) => state.tool);
   const wireframe = useEditor((state) => state.wireframe);
@@ -80,12 +81,19 @@ export function Viewport() {
   useEffect(() => {
     const host = hostRef.current;
     if (!host || !handlers.current) return;
-    const api = createViewport(host, handlers.current);
-    apiRef.current = api;
-    return () => {
-      api.dispose();
-      apiRef.current = null;
-    };
+    try {
+      const api = createViewport(host, handlers.current);
+      apiRef.current = api;
+      setGlError(null);
+      return () => {
+        api.dispose();
+        apiRef.current = null;
+      };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "WebGL indisponível";
+      setGlError(message);
+      return undefined;
+    }
   }, []);
 
   useEffect(() => {
@@ -113,6 +121,17 @@ export function Viewport() {
   return (
     <div className="absolute inset-0 bg-[#eef0f3]" data-testid="viewport">
       <div ref={hostRef} className="absolute inset-0" />
+
+      {glError ? (
+        <div className="absolute inset-0 z-10 grid place-items-center bg-[#eef0f3]">
+          <div className="max-w-sm rounded-2xl glass-panel px-5 py-4 text-center">
+            <p className="text-sm font-medium text-ink">Viewport 3D indisponível</p>
+            <p className="mt-1.5 text-xs leading-relaxed text-muted">
+              Este ambiente não criou um contexto WebGL. O restante do editor continua utilizável.
+            </p>
+          </div>
+        </div>
+      ) : null}
 
       {label ? (
         <div

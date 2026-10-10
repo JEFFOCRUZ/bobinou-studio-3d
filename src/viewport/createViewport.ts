@@ -61,7 +61,16 @@ export function createViewport(host: HTMLElement, handlers: ViewportHandlers): V
   let active: THREE.PerspectiveCamera | THREE.OrthographicCamera = perspective;
   let orthoEnabled = false;
 
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+  const renderer = new THREE.WebGLRenderer({
+    antialias: true,
+    alpha: false,
+    powerPreference: "high-performance",
+    failIfMajorPerformanceCaveat: false,
+  });
+  if (!renderer.getContext()) {
+    renderer.dispose();
+    throw new Error("Não foi possível criar o contexto WebGL.");
+  }
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.setClearColor(0xe8eaed, 1);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
