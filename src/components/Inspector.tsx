@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { uid } from "../cad/id";
-import { alignLine } from "../cad/constraints";
+import { alignLine, coincideStartToEnd } from "../cad/constraints";
 import { lineWithLength } from "../cad/sketch";
 import { loadCadFont, textProfiles } from "../cad/textOutline";
 import { featureLabel } from "../cad/labels";
@@ -142,9 +142,21 @@ function EntityFields({
   return (
     <div className="grid grid-cols-2 gap-2">
       <NumberField label="Comprimento" value={length} min={0.1} testId="prop-length" onCommit={(next) => onChange(lineWithLength(entity, next))} />
-      <span className="col-span-2 flex gap-1">
+      <span className="col-span-2 flex flex-wrap gap-1">
         <button type="button" className="h-8 flex-1 rounded-md border border-line text-xs text-paper" onClick={() => onChange(alignLine(entity, "horizontal"))}>Horizontal</button>
         <button type="button" className="h-8 flex-1 rounded-md border border-line text-xs text-paper" onClick={() => onChange(alignLine(entity, "vertical"))}>Vertical</button>
+        <button
+          type="button"
+          className="h-8 flex-1 rounded-md border border-line text-xs text-paper"
+          onClick={() => {
+            const sketch = useEditor.getState().project.features.find((feature) => feature.type === "sketch" && feature.entities.some((item) => item.id === entity.id));
+            const previous = sketch?.type === "sketch" ? [...sketch.entities].reverse().find((item) => item.kind === "line" && item.id !== entity.id) : undefined;
+            if (!previous || previous.kind !== "line") return;
+            onChange(coincideStartToEnd(previous, entity));
+          }}
+        >
+          Coincidir
+        </button>
       </span>
       <NumberField label="X1" value={entity.x1} onCommit={(x1) => onChange({ x1 })} />
       <NumberField label="Y1" value={entity.y1} onCommit={(y1) => onChange({ y1 })} />

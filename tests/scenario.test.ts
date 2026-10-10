@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { parse } from "opentype.js";
 import { beforeAll, describe, expect, it } from "vitest";
-import { alignLine } from "../src/cad/constraints";
+import { alignLine, coincideStartToEnd } from "../src/cad/constraints";
 import { pushRectangleFace } from "../src/cad/faceEdit";
 import { inspectPrint } from "../src/cad/print";
 import { lineWithLength, polygonLoop } from "../src/cad/sketch";
@@ -411,6 +411,8 @@ describe("operações CAD", () => {
     expect(Math.hypot(flat.x2, flat.y2)).toBeCloseTo(5, 6);
     const upright = alignLine(line, "vertical");
     expect(upright).toEqual({ x2: 0, y2: 5 });
+    const joined = coincideStartToEnd(line, { kind: "line", id: "b", x1: 10, y1: 1, x2: 14, y2: 1 });
+    expect(joined).toEqual({ x1: 3, y1: 4, x2: 7, y2: 4 });
   });
 
   it("revolve, espelha e repete um sólido", () => {
