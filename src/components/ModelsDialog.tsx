@@ -45,7 +45,7 @@ export function ModelsDialog() {
       open={open}
       onOpenChange={setOpen}
       title="Modelos para personalizar"
-      description="Escolha um ponto de partida, ajuste as cotas e gere. O Pacifico vem do seu 3MF e pode ser escalado, girado e cortado."
+      description="Escolha um ponto de partida, ajuste as cotas e gere. Pacifico e Chaveiro personalizado vêm do seu 3MF — escala, giro, corte e export STL."
       testId="models-dialog"
       wide
     >

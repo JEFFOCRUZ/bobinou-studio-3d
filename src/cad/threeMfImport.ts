@@ -4,10 +4,28 @@ import type { ImportedMesh } from "./objImport";
 /** Parse a 3MF (ZIP+XML) buffer into a triangle mesh centered on XY and sitting on Z=0. */
 export function parse3mf(buffer: ArrayBuffer, fileName = "modelo.3mf"): ImportedMesh {
   const files = unzipSync(new Uint8Array(buffer));
-  const modelEntry = Object.keys(files).find((name) => /3dmodel\.model$/i.test(name) || /\/.*\.model$/i.test(name));
-  if (!modelEntry) throw new Error("O arquivo 3MF não tem malha (3D/3dmodel.model).");
-  const xml = strFromU8(files[modelEntry]);
-  return parse3mfXml(xml, fileName);
+  // Bambu Studio keeps heavy meshes in 3D/Objects/*.model; classic 3MF uses 3D/3dmodel.model.
+  const modelEntries = Object.keys(files)
+    .filter((name) => /\.model$/i.test(name))
+    .sort((a, b) => (files[b]?.length ?? 0) - (files[a]?.length ?? 0));
+  if (modelEntries.length === 0) throw new Error("O arquivo 3MF não tem malha (.model).");
+
+  let best: ImportedMesh | null = null;
+  let bestTris = -1;
+  for (const entry of modelEntries) {
+    try {
+      const mesh = parse3mfXml(strFromU8(files[entry]), fileName);
+      const tris = mesh.indices.length / 3;
+      if (tris > bestTris) {
+        best = mesh;
+        bestTris = tris;
+      }
+    } catch {
+      // Skip empty relationship shells without triangles.
+    }
+  }
+  if (!best) throw new Error("O 3MF não tem vértices ou triângulos válidos.");
+  return best;
 }
 
 export function parse3mfXml(xml: string, fileName = "modelo.3mf"): ImportedMesh {

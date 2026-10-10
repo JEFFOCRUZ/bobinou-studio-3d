@@ -202,6 +202,11 @@ export function Viewport() {
           <ViewButton testId="start-edge" label="Bordas" title="Arredondar aresta (F)" onClick={() => useEditor.getState().setTool("fillet")} />
           <ViewButton testId="template-keychain" label="Chaveiro" onClick={() => void useEditor.getState().applyTemplate("keychain")} />
           <ViewButton testId="template-pacifico" label="Pacifico" onClick={() => void useEditor.getState().applyTemplate("pacifico")} />
+          <ViewButton
+            testId="template-chaveiro-personalizado"
+            label="Chaveiro 3MF"
+            onClick={() => void useEditor.getState().applyTemplate("chaveiro-personalizado")}
+          />
           <ViewButton testId="template-frame" label="Quadro" onClick={() => void useEditor.getState().applyTemplate("frame")} />
         </div>
       ) : null}

@@ -611,6 +611,19 @@ describe("operações CAD", () => {
     expect(result.bbox!.max[2] - result.bbox!.min[2]).toBeCloseTo(34 * 0.5, 0);
   });
 
+  it("gera o chaveiro personalizado 3MF editável", async () => {
+    const { templateFeatures } = await import("../src/cad/templates");
+    const features = templateFeatures("chaveiro-personalizado", { scale: 1, rotZ: 0 });
+    expect(features).toHaveLength(1);
+    expect(features[0].type).toBe("mesh-import");
+    if (features[0].type !== "mesh-import") return;
+    expect(features[0].indices.length).toBeGreaterThan(1000);
+    const result = evaluateProject(project(features));
+    expect(result.errors).toEqual([]);
+    expect(result.bodyCount).toBe(1);
+    expect(result.bbox!.max[2] - result.bbox!.min[2]).toBeCloseTo(5, 0);
+  });
+
   it("importa OBJ como malha e exporta STL", async () => {
     const { parseObj } = await import("../src/cad/objImport");
     const mesh = parseObj(`
