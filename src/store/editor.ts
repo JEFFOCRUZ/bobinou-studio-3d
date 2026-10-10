@@ -405,8 +405,63 @@ export function guardUnsaved(run: () => void): void {
   ask("Há alterações não salvas. Deseja descartá-las e continuar?", run);
 }
 
+const BODY_FEATURE_TYPES = new Set([
+  "extrude",
+  "box",
+  "cylinder",
+  "sphere",
+  "revolve",
+  "loft",
+  "boolean",
+  "text",
+  "shell",
+  "fillet",
+  "chamfer",
+  "mirror",
+  "pattern",
+  "circular-pattern",
+  "transform",
+  "hole",
+]);
+
+/** Prefer mesh body id; fall back to the last solid-producing feature in the tree. */
 export function lastBodyId(): string | undefined {
-  return useEditor.getState().model?.bodies.at(-1)?.featureId;
+  const state = useEditor.getState();
+  const fromMesh = state.model?.bodies.at(-1)?.featureId;
+  if (fromMesh) return fromMesh;
+  for (let index = state.project.features.length - 1; index >= 0; index -= 1) {
+    const feature = state.project.features[index];
+    if (feature.suppressed) continue;
+    if (BODY_FEATURE_TYPES.has(feature.type) && feature.type !== "sketch") {
+      if (feature.type === "hole" || feature.type === "fillet" || feature.type === "chamfer" || feature.type === "shell" || feature.type === "mirror" || feature.type === "pattern" || feature.type === "circular-pattern" || feature.type === "transform") {
+        if ("targetId" in feature && feature.targetId) return feature.targetId;
+      }
+      return feature.id;
+    }
+  }
+  return undefined;
+}
+
+/** Reactive body target for create panels (re-renders when the mesh or tree changes). */
+export function useLastBodyId(): string | undefined {
+  const meshId = useEditor((state) => state.model?.bodies.at(-1)?.featureId);
+  const featureFallback = useEditor((state) => {
+    for (let index = state.project.features.length - 1; index >= 0; index -= 1) {
+      const feature = state.project.features[index];
+      if (feature.suppressed) continue;
+      if (feature.type === "extrude" || feature.type === "box" || feature.type === "cylinder" || feature.type === "sphere" || feature.type === "revolve" || feature.type === "loft" || feature.type === "boolean" || feature.type === "text") {
+        return feature.id;
+      }
+      if (
+        (feature.type === "shell" || feature.type === "fillet" || feature.type === "chamfer" || feature.type === "mirror" || feature.type === "pattern" || feature.type === "circular-pattern" || feature.type === "transform" || feature.type === "hole") &&
+        "targetId" in feature
+      ) {
+        return feature.targetId;
+      }
+    }
+    return undefined;
+  });
+  return meshId ?? featureFallback;
 }
 
 export const ORIGIN: Vec3 = [0, 0, 0];

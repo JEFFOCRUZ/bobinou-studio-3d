@@ -488,6 +488,40 @@ describe("operações CAD", () => {
     expect(chamfer.volume).toBeLessThan(4000);
   });
 
+  it("cria cubo, abre casca e aplica chanfro", () => {
+    const solid = evaluateProject(
+      project([
+        { type: "box", id: "box", name: "Cubo", width: 40, depth: 30, height: 20, position: [0, 0, 0], rotation: [0, 0, 0] },
+      ]),
+    );
+    expect(solid.errors).toEqual([]);
+    expect(solid.volume).toBeCloseTo(40 * 30 * 20, 4);
+
+    const shelled = evaluateProject(
+      project([
+        { type: "box", id: "box", name: "Cubo", width: 40, depth: 30, height: 20, position: [0, 0, 0], rotation: [0, 0, 0] },
+        { type: "shell", id: "shell", name: "Casca", targetId: "box", thickness: 2, openTop: true },
+      ]),
+    );
+    expect(shelled.errors).toEqual([]);
+    expect(shelled.volume).toBeLessThan(solid.volume);
+    expect(shelled.volume).toBeGreaterThan(1000);
+
+    // Chanfro em todas as arestas após casca aberta costuma falhar no OCCT;
+    // uma aresta do topo externo (âncora) é o caminho estável no editor.
+    const finished = evaluateProject(
+      project([
+        { type: "box", id: "box", name: "Cubo", width: 40, depth: 30, height: 20, position: [0, 0, 0], rotation: [0, 0, 0] },
+        { type: "shell", id: "shell", name: "Casca", targetId: "box", thickness: 2, openTop: true },
+        { type: "chamfer", id: "chamfer", name: "Chanfro", targetId: "box", distance: 0.8, anchor: [0, -15, 20] },
+      ]),
+    );
+    expect(finished.errors).toEqual([]);
+    expect(finished.bodyCount).toBe(1);
+    expect(finished.volume).toBeLessThan(shelled.volume);
+    expect(finished.volume).toBeGreaterThan(800);
+  });
+
   it("arredonda só a borda clicada e grava um texto", () => {
     const font = parse(readFileSync(new URL("../src/cad/fonts/Lato-Regular.ttf", import.meta.url))) as CadFont;
     const profiles = textProfiles(font, "A", 8, [0, 0]);

@@ -3,7 +3,7 @@ import { uid } from "../cad/id";
 import { loadCadFont, textProfiles } from "../cad/textOutline";
 import type { ExtrudeOp, PlaneId, Tool } from "../cad/types";
 import { parseMm } from "../lib/format";
-import { lastBodyId, ORIGIN, useEditor } from "../store/editor";
+import { lastBodyId, ORIGIN, useEditor, useLastBodyId } from "../store/editor";
 import { Button } from "./ui/button";
 import { Field } from "./Field";
 import { PlaneSwitch } from "./PlaneSwitch";
@@ -263,35 +263,48 @@ function HoleForm() {
 
 function BoxForm() {
   const addFeature = useEditor((state) => state.addFeature);
-  const [width, setWidth] = useState("20");
-  const [depth, setDepth] = useState("20");
+  const flash = useEditor((state) => state.flash);
+  const [width, setWidth] = useState("40");
+  const [depth, setDepth] = useState("30");
   const [height, setHeight] = useState("20");
+  const [error, setError] = useState("");
+
+  function create() {
+    const size = [parseMm(width), parseMm(depth), parseMm(height)];
+    if (size.some((value) => value == null || value <= 0)) {
+      setError("Informe largura, profundidade e altura maiores que zero.");
+      return;
+    }
+    setError("");
+    addFeature({
+      type: "box",
+      id: uid(),
+      name: "Cubo",
+      width: size[0]!,
+      depth: size[1]!,
+      height: size[2]!,
+      position: ORIGIN,
+      rotation: ORIGIN,
+    });
+    flash(`Cubo ${size[0]} × ${size[1]} × ${size[2]} mm criado.`, "ok");
+  }
 
   return (
     <form
       className="flex flex-col gap-3"
       onSubmit={(event) => {
         event.preventDefault();
-        const size = [parseMm(width), parseMm(depth), parseMm(height)];
-        if (size.some((value) => value == null || value <= 0)) return;
-        addFeature({
-          type: "box",
-          id: uid(),
-          name: "Cubo",
-          width: size[0]!,
-          depth: size[1]!,
-          height: size[2]!,
-          position: ORIGIN,
-          rotation: ORIGIN,
-        });
+        create();
       }}
     >
+      <p className="text-xs leading-relaxed text-muted">Paralelepípedo paramétrico na origem. Bom ponto de partida para casca e chanfro.</p>
       <div className="grid grid-cols-3 gap-2">
-        <Field label="Largura" value={width} onChange={setWidth} />
-        <Field label="Prof." value={depth} onChange={setDepth} />
-        <Field label="Altura" value={height} onChange={setHeight} />
+        <Field label="Largura" value={width} onChange={setWidth} testId="input-box-w" />
+        <Field label="Prof." value={depth} onChange={setDepth} testId="input-box-d" />
+        <Field label="Altura" value={height} onChange={setHeight} testId="input-box-h" />
       </div>
-      <Button type="submit" variant="gold" data-testid="create-feature">
+      {error ? <p className="text-xs text-danger">{error}</p> : null}
+      <Button type="submit" variant="gold" data-testid="create-feature" onClick={(event) => { event.preventDefault(); create(); }}>
         Criar cubo
       </Button>
     </form>
@@ -350,7 +363,8 @@ function MoveForm() {
   const [y, setY] = useState("0");
   const [z, setZ] = useState("0");
   const [rz, setRz] = useState("0");
-  const targetId = selection?.featureId ?? lastBodyId();
+  const bodyId = useLastBodyId();
+  const targetId = selection?.featureId ?? bodyId;
 
   return (
     <form
@@ -384,25 +398,45 @@ function MoveForm() {
 
 function EdgeForm({ kind }: { kind: "fillet" | "chamfer" }) {
   const addFeature = useEditor((state) => state.addFeature);
+  const flash = useEditor((state) => state.flash);
   const [amount, setAmount] = useState("1");
-  const targetId = lastBodyId();
+  const [error, setError] = useState("");
+  const targetId = useLastBodyId();
+
+  function create() {
+    const value = parseMm(amount);
+    if (!targetId) {
+      setError("Crie um sólido antes de chanfrar ou arredondar.");
+      return;
+    }
+    if (value == null || value <= 0) {
+      setError("Informe uma medida maior que zero.");
+      return;
+    }
+    setError("");
+    addFeature(
+      kind === "fillet"
+        ? { type: "fillet", id: uid(), name: "Filete", targetId, radius: value }
+        : { type: "chamfer", id: uid(), name: "Chanfro", targetId, distance: value },
+    );
+    flash(kind === "fillet" ? `Filete de ${value} mm aplicado.` : `Chanfro de ${value} mm aplicado.`, "ok");
+  }
+
   return (
     <form
       className="flex flex-col gap-3"
       onSubmit={(event) => {
         event.preventDefault();
-        const value = parseMm(amount);
-        if (!targetId || value == null || value <= 0) return;
-        addFeature(
-          kind === "fillet"
-            ? { type: "fillet", id: uid(), name: "Filete", targetId, radius: value }
-            : { type: "chamfer", id: uid(), name: "Chanfro", targetId, distance: value },
-        );
+        create();
       }}
     >
-      <p className="text-xs text-muted">Arredonda ou corta todas as bordas do sólido. Para uma borda só, clique nela com Selecionar e use o painel.</p>
-      <Field label={kind === "fillet" ? "Raio" : "Distância"} value={amount} onChange={setAmount} />
-      <Button type="submit" variant="gold" disabled={!targetId} data-testid="create-feature">
+      <p className="text-xs text-muted">
+        Aplica em todas as bordas do sólido. Depois de uma casca aberta, prefira clicar numa aresta com Selecionar e chanfrar só ela — o kernel costuma falhar em todas de uma vez.
+      </p>
+      <Field label={kind === "fillet" ? "Raio" : "Distância"} value={amount} onChange={setAmount} testId="input-edge-amount" />
+      {error ? <p className="text-xs text-danger">{error}</p> : null}
+      {!targetId ? <p className="text-xs text-gold">Aguardando um sólido no modelo…</p> : null}
+      <Button type="submit" variant="gold" disabled={!targetId} data-testid="create-feature" onClick={(event) => { event.preventDefault(); create(); }}>
         {kind === "fillet" ? "Arredondar bordas" : "Chanfrar bordas"}
       </Button>
     </form>
@@ -442,7 +476,7 @@ function RevolveForm() {
 function MirrorForm() {
   const addFeature = useEditor((state) => state.addFeature);
   const [plane, setPlane] = useState<PlaneId>("YZ");
-  const targetId = lastBodyId();
+  const targetId = useLastBodyId();
   return (
     <form className="flex flex-col gap-3" onSubmit={(event) => {
       event.preventDefault();
@@ -463,7 +497,7 @@ function PatternForm() {
   const [axis, setAxis] = useState<"X" | "Y" | "Z">("X");
   const [count, setCount] = useState("3");
   const [spacing, setSpacing] = useState("30");
-  const targetId = lastBodyId();
+  const targetId = useLastBodyId();
   return (
     <form className="flex flex-col gap-3" onSubmit={(event) => {
       event.preventDefault();
@@ -489,7 +523,7 @@ function CircularForm() {
   const addFeature = useEditor((state) => state.addFeature);
   const [count, setCount] = useState("4");
   const [axis, setAxis] = useState<"X" | "Y" | "Z">("Z");
-  const targetId = lastBodyId();
+  const targetId = useLastBodyId();
   return (
     <form className="flex flex-col gap-3" onSubmit={(event) => {
       event.preventDefault();
@@ -606,33 +640,42 @@ function PolygonForm() {
 
 function ShellForm() {
   const addFeature = useEditor((state) => state.addFeature);
+  const flash = useEditor((state) => state.flash);
   const [thickness, setThickness] = useState("2");
   const [openTop, setOpenTop] = useState(true);
   const [error, setError] = useState("");
-  const targetId = lastBodyId();
+  const targetId = useLastBodyId();
+
+  function create() {
+    const wall = parseMm(thickness);
+    if (!targetId || wall == null || wall <= 0) {
+      setError("Crie um sólido e informe a espessura.");
+      return;
+    }
+    setError("");
+    addFeature({ type: "shell", id: uid(), name: "Casca", targetId, thickness: wall, openTop });
+    flash(openTop ? `Casca de ${wall} mm com topo aberto.` : `Casca de ${wall} mm criada.`, "ok");
+  }
 
   return (
     <form
       className="flex flex-col gap-3"
       onSubmit={(event) => {
         event.preventDefault();
-        const wall = parseMm(thickness);
-        if (!targetId || wall == null || wall <= 0) {
-          setError("Crie um sólido e informe a espessura.");
-          return;
-        }
-        setError("");
-        addFeature({ type: "shell", id: uid(), name: "Casca", targetId, thickness: wall, openTop });
+        create();
       }}
     >
       <p className="text-xs leading-relaxed text-muted">Escava o sólido e deixa uma parede. Com o topo aberto vira um vaso ou uma cuba.</p>
-      <Field label="Espessura" value={thickness} onChange={setThickness} />
+      <Field label="Espessura" value={thickness} onChange={setThickness} testId="input-shell-thickness" />
       <label className="flex items-center gap-2 text-sm text-paper">
         <input data-testid="shell-open" type="checkbox" checked={openTop} onChange={(event) => setOpenTop(event.target.checked)} />
         Abrir a face de cima
       </label>
       {error ? <p className="text-xs text-danger">{error}</p> : null}
-      <Button type="submit" variant="gold" disabled={!targetId} data-testid="create-feature">Criar casca</Button>
+      {!targetId ? <p className="text-xs text-gold">Crie um cubo ou extrusão antes da casca.</p> : null}
+      <Button type="submit" variant="gold" disabled={!targetId} data-testid="create-feature" onClick={(event) => { event.preventDefault(); create(); }}>
+        Criar casca
+      </Button>
     </form>
   );
 }
@@ -652,7 +695,7 @@ function TextForm() {
   }, [cursor]);
   const [operation, setOperation] = useState<"cut" | "add" | "new">("cut");
   const [error, setError] = useState("");
-  const targetId = lastBodyId();
+  const targetId = useLastBodyId();
 
   return (
     <form
