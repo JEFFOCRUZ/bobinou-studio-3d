@@ -1,6 +1,6 @@
 # Progresso — BOBINOU STUDIO 3D
 
-Atualizado em 9 de outubro de 2026.
+Atualizado em 10 de outubro de 2026. Última auditoria em `AUDITORIA_FUNCIONAL.md`.
 
 ## Estado
 
@@ -27,7 +27,9 @@ Licença do WASM: LGPL-2.1. Ver `NOTICE`.
 - JSON serializado e reaberto produz o mesmo volume.
 - STL binário fechado (arestas compartilhadas por dois triângulos), caixa e volume de malha compatíveis.
 - STEP começa com `ISO-10303-21`.
-- Perfil de linhas fechado, cubo, cilindro, esfera, booleano, extrusão no plano XZ, filete, chanfro e erro de perfil aberto sem derrubar o sólido seguinte.
+- Perfil de linhas fechado, cubo, cilindro, esfera, booleano, extrusão no plano XZ, filete, chanfro, casca e erro de perfil aberto sem derrubar o sólido seguinte.
+- Retângulo com círculo interno extruda a chapa e preserva o furo (`60×40×5 − π×3²×5`).
+- Placa de fabricação 80 × 40 × 5 mm, quatro furos Ø6 mm e filete de 2 mm numa aresta. Ao reabrir o JSON e mudar a largura para 100 mm, o volume e a caixa são recalculados.
 
 `npm run build` gera o worker e `replicad_single.wasm`.
 

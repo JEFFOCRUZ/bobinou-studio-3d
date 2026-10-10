@@ -39,6 +39,13 @@ import type {
 } from "../types";
 import { pointInLoop } from "../textOutline";
 
+type Profile = {
+  solid: Shape3D;
+  area: number;
+  probe: [number, number];
+  contains: (point: [number, number]) => boolean;
+};
+
 const DISPLAY_MESH = { tolerance: 0.08, angularTolerance: 0.22 };
 const EXPORT_MESH = { tolerance: 0.02, angularTolerance: 0.12, binary: true as const };
 
@@ -113,20 +120,70 @@ function extrudeSketch(sketch: SketchFeature, feature: ExtrudeFeature): Shape3D 
   const distance = Math.abs(feature.distance);
   if (distance <= 0) throw new Error("A distância de extrusão deve ser maior que zero.");
   const direction = planeNormal(sketch.plane, feature.direction);
-  const solids: Shape3D[] = [];
+  const profiles: Profile[] = [];
 
   for (const entity of sketch.entities) {
-    if (entity.kind === "rectangle") solids.push(extrudeRectangle(entity, sketch, distance, direction));
-    if (entity.kind === "circle") solids.push(extrudeCircle(entity, sketch, distance, direction));
+    if (entity.kind === "rectangle") {
+      profiles.push({
+        solid: extrudeRectangle(entity, sketch, distance, direction),
+        area: entity.width * entity.height,
+        probe: [entity.centerX, entity.centerY],
+        contains: ([x, y]) => Math.abs(x - entity.centerX) < entity.width / 2 - 0.01 && Math.abs(y - entity.centerY) < entity.height / 2 - 0.01,
+      });
+    }
+    if (entity.kind === "circle") {
+      profiles.push({
+        solid: extrudeCircle(entity, sketch, distance, direction),
+        area: Math.PI * entity.radius * entity.radius,
+        probe: [entity.cx, entity.cy],
+        contains: ([x, y]) => Math.hypot(x - entity.cx, y - entity.cy) < entity.radius - 0.01,
+      });
+    }
   }
 
   const lines = sketch.entities.filter((entity) => entity.kind === "line");
   for (const loop of closedLoops(lines)) {
-    solids.push(extrudeLoop(loop, sketch, distance, direction));
+    const probe = loopCentroid(loop);
+    profiles.push({
+      solid: extrudeLoop(loop, sketch, distance, direction),
+      area: Math.abs(loopArea(loop)),
+      probe,
+      contains: (point) => pointInLoop(point, loop),
+    });
   }
 
-  if (solids.length === 0) throw new Error("O esboço não tem um perfil fechado.");
-  return solids.slice(1).reduce((shape, next) => shape.fuse(next), solids[0]);
+  if (profiles.length === 0) throw new Error("O esboço não tem um perfil fechado.");
+  return combineProfiles(profiles);
+}
+
+function loopCentroid(loop: [number, number][]): [number, number] {
+  const sum = loop.reduce((acc, [x, y]) => [acc[0] + x, acc[1] + y], [0, 0]);
+  return [sum[0] / loop.length, sum[1] / loop.length];
+}
+
+function loopArea(loop: [number, number][]): number {
+  let area = 0;
+  for (let i = 0; i < loop.length; i += 1) {
+    const [x1, y1] = loop[i];
+    const [x2, y2] = loop[(i + 1) % loop.length];
+    area += x1 * y2 - x2 * y1;
+  }
+  return area / 2;
+}
+
+function combineProfiles(profiles: Profile[]): Shape3D {
+  const sorted = [...profiles].sort((a, b) => b.area - a.area);
+  const outers: Shape3D[] = [];
+  const holes: { solid: Shape3D; probe: [number, number] }[] = [];
+  sorted.forEach((profile, index) => {
+    const inside = sorted.slice(0, index).some((outer) => outer.contains(profile.probe));
+    if (inside) holes.push(profile);
+    else outers.push(profile.solid);
+  });
+  if (outers.length === 0) throw new Error("O esboço não tem um perfil externo fechado.");
+  let shape = outers.slice(1).reduce((body, next) => body.fuse(next), outers[0]);
+  for (const hole of holes) shape = shape.cut(hole.solid);
+  return shape;
 }
 
 function place(shape: Shape3D, position: Vec3, rotation: Vec3): Shape3D {

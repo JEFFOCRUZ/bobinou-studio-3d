@@ -97,6 +97,62 @@ describe("cenário obrigatório de impressão", () => {
     expect(frame.bbox && frame.bbox.max[2] - frame.bbox.min[2]).toBeCloseTo(10, 4);
   });
 
+  it("extruda um retângulo com círculo interno preservando o furo", () => {
+    const result = evaluateProject(
+      project([
+        {
+          type: "sketch",
+          id: "sketch",
+          name: "Placa furada",
+          plane: "XY",
+          origin: [0, 0, 0],
+          entities: [
+            { kind: "rectangle", id: "rect", centerX: 0, centerY: 0, width: 60, height: 40 },
+            { kind: "circle", id: "hole", cx: 0, cy: 0, radius: 3 },
+          ],
+        },
+        { type: "extrude", id: "extrude", name: "Extrusão", sketchId: "sketch", distance: 5, direction: 1, operation: "new" },
+      ]),
+    );
+    expect(result.errors).toEqual([]);
+    expect(result.volume).toBeCloseTo(60 * 40 * 5 - Math.PI * 9 * 5, 4);
+  });
+
+  it("reconstrói a placa de fabricação ao mudar a largura", () => {
+    const base = project([
+      {
+        type: "sketch",
+        id: "sketch",
+        name: "Placa",
+        plane: "XY",
+        origin: [0, 0, 0],
+        entities: [{ kind: "rectangle", id: "rect", centerX: 0, centerY: 0, width: 80, height: 40 }],
+      },
+      { type: "extrude", id: "extrude", name: "Extrusão", sketchId: "sketch", distance: 5, direction: 1, operation: "new" },
+      { type: "hole", id: "h1", name: "Furo", diameter: 6, plane: "XY", origin: [0, 0, 0], position: [-30, -12], through: true, depth: 5, targetId: "extrude" },
+      { type: "hole", id: "h2", name: "Furo", diameter: 6, plane: "XY", origin: [0, 0, 0], position: [30, -12], through: true, depth: 5, targetId: "extrude" },
+      { type: "hole", id: "h3", name: "Furo", diameter: 6, plane: "XY", origin: [0, 0, 0], position: [-30, 12], through: true, depth: 5, targetId: "extrude" },
+      { type: "hole", id: "h4", name: "Furo", diameter: 6, plane: "XY", origin: [0, 0, 0], position: [30, 12], through: true, depth: 5, targetId: "extrude" },
+      { type: "fillet", id: "edge", name: "Borda", targetId: "extrude", radius: 2, anchor: [0, -20, 0] },
+    ]);
+    const first = evaluateProject(base);
+    const fourHoles = 80 * 40 * 5 - 4 * Math.PI * 9 * 5;
+    expect(first.errors).toEqual([]);
+    expect(first.volume).toBeLessThan(fourHoles);
+    expect(first.volume).toBeGreaterThan(fourHoles - 120);
+
+    const reopened = JSON.parse(JSON.stringify(base)) as ProjectFile;
+    const sketch = reopened.features[0];
+    if (sketch.type !== "sketch" || sketch.entities[0].kind !== "rectangle") throw new Error("esboço inválido");
+    sketch.entities[0].width = 100;
+    const edited = evaluateProject(reopened);
+    const widened = 100 * 40 * 5 - 4 * Math.PI * 9 * 5;
+    expect(edited.errors).toEqual([]);
+    expect(edited.volume).toBeLessThan(widened);
+    expect(edited.volume).toBeGreaterThan(widened - 150);
+    expect(edited.bbox && edited.bbox.max[0] - edited.bbox.min[0]).toBeCloseTo(100, 3);
+  });
+
   it("preserva o modelo ao serializar e edita a largura", () => {
     const saved = JSON.parse(JSON.stringify(plate())) as ProjectFile;
     const reopened = evaluateProject(saved);

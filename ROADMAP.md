@@ -4,15 +4,15 @@ A equivalência com o Shapr3D é evolução. O MVP é o cenário da placa com fu
 
 ## Agora
 
-- Repetir o cenário obrigatório na interface publicada (não só no Vitest).
-- Conferir órbita com Z para cima no build publicado, seleção de face e arraste de retângulo em desktop e em viewport estreita. O quadro preto do viewport (gizmo apagando a cena) já foi corrigido no editor local.
-- Publicar na Vercel depois que o build de produção abrir o kernel.
+- Snap do esboço a vértice e ao ponto médio, além da grade de 1 mm.
+- Puxar a face superior de uma extrusão, com prévia e cota digitada.
+- Publicar na Vercel e repetir o cenário da placa no build publicado.
 
 ## Em seguida
 
-- Esboço na face plana de um sólido, não só nos planos de origem.
-- Filete e chanfro na aresta selecionada, com raio que falha de forma clara quando não cabe.
-- Cota dirigida no viewport: clicar a medida desenhada e digitar, como no Shapr3D.
+- Esboço na face plana de um sólido.
+- Solver 2D separado do B-Rep: horizontal, vertical, coincidente e distância. A geometria precisa obedecer, não só exibir a cota.
+- Revolução de 360° em torno de um eixo, usando o `revolve` já existente no replicad.
 - Liberar a memória nativa do Open CASCADE ao descartar o sólido anterior.
 - Plano de trabalho afastado da origem e origem do esboço editável.
 - Snap a vértice, ponto médio e aresta, além da grade de 1 mm.
@@ -33,7 +33,7 @@ A equivalência com o Shapr3D é evolução. O MVP é o cenário da placa com fu
 
 - Restrições de esboço e arraste com solução simultânea.
 - Empurrar/puxar uma face mantendo o histórico.
-- Casca, nervura, rosca, espelhamento e padrão.
+- Nervura, rosca, espelhamento e padrão. A casca com topo aberto já existe.
 - Montagens e desenhos 2D.
 - Seleção topológica estável entre regenerações (nome de face, não o id transitório).
 - Gestos de toque no nível de um app de tablet.
