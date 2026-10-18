@@ -8,10 +8,14 @@ A equivalência com o Shapr3D é evolução. O MVP é o cenário da placa com fu
 - Puxar faces laterais, não só a distância da extrusão. A face de uma extrusão já altera a cota.
 - Publicar na Vercel e repetir o cenário da placa no build publicado.
 
+## Feito nesta rodada
+
+- Esboço na face plana (origem + plano a partir da normal; extrusão vira corte).
+- Solver 2D: horizontal, vertical, coincidente, comprimento, paralelo, raio (com auto H/V ao desenhar).
+- Reverse placa+furos → árvore sketch → extrude → holes.
+
 ## Em seguida
 
-- Esboço na face plana de um sólido.
-- Solver 2D separado do B-Rep: horizontal, vertical, coincidente e distância. A geometria precisa obedecer, não só exibir a cota.
 - Revolução de 360° em torno de um eixo, usando o `revolve` já existente no replicad.
 - Liberar a memória nativa do Open CASCADE ao descartar o sólido anterior.
 - Plano de trabalho afastado da origem e origem do esboço editável.
