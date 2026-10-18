@@ -13,6 +13,7 @@ export type ViewName = "front" | "top" | "right" | "iso";
 export type ViewportHandlers = {
   tool: () => Tool;
   plane: () => PlaneId;
+  sketchOrigin: () => Vec3;
   onSelect: (selection: Selection | null) => void;
   onRectangle: (value: { centerX: number; centerY: number; width: number; height: number }) => void;
   onCircle: (value: { cx: number; cy: number; radius: number }) => void;
@@ -74,8 +75,6 @@ type HoleDrag = {
   startClient: { x: number; y: number };
   mmPerPx: number;
 };
-
-const ORIGIN: Vec3 = [0, 0, 0];
 
 export type ViewportApi = {
   setBodies: (bodies: BodyMesh[], selection: Selection | null) => void;
@@ -295,14 +294,16 @@ export function createViewport(host: HTMLElement, handlers: ViewportHandlers): V
     const rect = renderer.domElement.getBoundingClientRect();
     const ndc = new THREE.Vector2(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1);
     raycaster.setFromCamera(ndc, active);
-    const normal = new THREE.Vector3(...planeNormal(handlers.plane()));
+    const plane = handlers.plane();
+    const sketchOrigin = handlers.sketchOrigin();
+    const normal = new THREE.Vector3(...planeNormal(plane));
     const denom = raycaster.ray.direction.dot(normal);
     if (Math.abs(denom) < 1e-6) return null;
-    const origin = new THREE.Vector3();
-    const t = origin.sub(raycaster.ray.origin).dot(normal) / denom;
+    const planePointWorld = new THREE.Vector3(...sketchOrigin);
+    const t = planePointWorld.clone().sub(raycaster.ray.origin).dot(normal) / denom;
     if (t < 0) return null;
     const world = raycaster.ray.origin.clone().add(raycaster.ray.direction.clone().multiplyScalar(t));
-    const uv = worldToPlane(handlers.plane(), ORIGIN, [world.x, world.y, world.z]);
+    const uv = worldToPlane(plane, sketchOrigin, [world.x, world.y, world.z]);
     return snapToSketch([snapMm(uv[0]), snapMm(uv[1])]);
   }
 
@@ -338,24 +339,25 @@ export function createViewport(host: HTMLElement, handlers: ViewportHandlers): V
   function updateDraft(current: [number, number]) {
     if (!drag) return;
     const plane = handlers.plane();
+    const origin = handlers.sketchOrigin();
     const start = drag.start;
     if (drag.kind === "line") {
-      replaceLines(draftGroup, [{ points: linePoints(plane, start, current), color: 0x2f6fed }]);
-      const mid = screenOf(planeToWorldSafe(plane, [(start[0] + current[0]) / 2, (start[1] + current[1]) / 2]));
+      replaceLines(draftGroup, [{ points: linePoints(plane, origin, start, current), color: 0x2f6fed }]);
+      const mid = screenOf(planeToWorldSafe(plane, origin, [(start[0] + current[0]) / 2, (start[1] + current[1]) / 2]));
       const length = Math.hypot(current[0] - start[0], current[1] - start[1]);
       handlers.onLabel(mid ? { text: `${length.toFixed(0)} mm`, x: mid.x, y: mid.y } : null);
       return;
     }
     if (drag.kind === "circle") {
       const radius = Math.hypot(current[0] - start[0], current[1] - start[1]);
-      replaceLines(draftGroup, [{ points: circlePoints(plane, start, radius), color: 0x2f6fed }]);
-      const mid = screenOf(planeToWorldSafe(plane, start));
+      replaceLines(draftGroup, [{ points: circlePoints(plane, origin, start, radius), color: 0x2f6fed }]);
+      const mid = screenOf(planeToWorldSafe(plane, origin, start));
       handlers.onLabel(mid ? { text: `Ø ${ (radius * 2).toFixed(0) } mm`, x: mid.x, y: mid.y } : null);
       return;
     }
-    replaceLines(draftGroup, [{ points: rectPoints(plane, start, current), color: 0x2f6fed }]);
+    replaceLines(draftGroup, [{ points: rectPoints(plane, origin, start, current), color: 0x2f6fed }]);
     const center: [number, number] = [(start[0] + current[0]) / 2, (start[1] + current[1]) / 2];
-    const mid = screenOf(planeToWorldSafe(plane, center));
+    const mid = screenOf(planeToWorldSafe(plane, origin, center));
     handlers.onLabel(mid ? { text: `${Math.abs(current[0] - start[0]).toFixed(0)} × ${Math.abs(current[1] - start[1]).toFixed(0)} mm`, x: mid.x, y: mid.y } : null);
   }
 
@@ -681,10 +683,11 @@ export function createViewport(host: HTMLElement, handlers: ViewportHandlers): V
 
   function showTextMarker(uv: [number, number]) {
     const plane = handlers.plane();
+    const origin = handlers.sketchOrigin();
     const arm = 8;
     replaceLines(draftGroup, [
-      { points: [planeToWorldSafe(plane, [uv[0] - arm, uv[1]]), planeToWorldSafe(plane, [uv[0] + arm, uv[1]])], color: 0x2f6fed },
-      { points: [planeToWorldSafe(plane, [uv[0], uv[1] - arm]), planeToWorldSafe(plane, [uv[0], uv[1] + arm])], color: 0x2f6fed },
+      { points: [planeToWorldSafe(plane, origin, [uv[0] - arm, uv[1]]), planeToWorldSafe(plane, origin, [uv[0] + arm, uv[1]])], color: 0x2f6fed },
+      { points: [planeToWorldSafe(plane, origin, [uv[0], uv[1] - arm]), planeToWorldSafe(plane, origin, [uv[0], uv[1] + arm])], color: 0x2f6fed },
     ]);
   }
 
@@ -1210,26 +1213,27 @@ function pointSegmentDistance(point: THREE.Vector2, a: { x: number; y: number },
   return Math.hypot(point.x - (a.x + abx * t), point.y - (a.y + aby * t));
 }
 
-function planeToWorldSafe(plane: PlaneId, uv: [number, number]): Vec3 {
-  if (plane === "XY") return [uv[0], uv[1], 0.15];
-  if (plane === "XZ") return [uv[0], 0.15, uv[1]];
-  return [0.15, uv[0], uv[1]];
+function planeToWorldSafe(plane: PlaneId, origin: Vec3, uv: [number, number]): Vec3 {
+  const lift = 0.15;
+  const world = planeToWorld(plane, origin, uv);
+  const n = planeNormal(plane);
+  return [world[0] + n[0] * lift, world[1] + n[1] * lift, world[2] + n[2] * lift];
 }
 
-function rectPoints(plane: PlaneId, a: [number, number], b: [number, number]): Vec3[] {
+function rectPoints(plane: PlaneId, origin: Vec3, a: [number, number], b: [number, number]): Vec3[] {
   const corners: [number, number][] = [a, [b[0], a[1]], b, [a[0], b[1]], a];
-  return corners.map((uv) => planeToWorldSafe(plane, uv));
+  return corners.map((uv) => planeToWorldSafe(plane, origin, uv));
 }
 
-function linePoints(plane: PlaneId, a: [number, number], b: [number, number]): Vec3[] {
-  return [planeToWorldSafe(plane, a), planeToWorldSafe(plane, b)];
+function linePoints(plane: PlaneId, origin: Vec3, a: [number, number], b: [number, number]): Vec3[] {
+  return [planeToWorldSafe(plane, origin, a), planeToWorldSafe(plane, origin, b)];
 }
 
-function circlePoints(plane: PlaneId, center: [number, number], radius: number): Vec3[] {
+function circlePoints(plane: PlaneId, origin: Vec3, center: [number, number], radius: number): Vec3[] {
   const points: Vec3[] = [];
   for (let i = 0; i <= 64; i += 1) {
     const angle = (i / 64) * Math.PI * 2;
-    points.push(planeToWorldSafe(plane, [center[0] + Math.cos(angle) * radius, center[1] + Math.sin(angle) * radius]));
+    points.push(planeToWorldSafe(plane, origin, [center[0] + Math.cos(angle) * radius, center[1] + Math.sin(angle) * radius]));
   }
   return points;
 }

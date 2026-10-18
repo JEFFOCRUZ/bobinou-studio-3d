@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { uid } from "../cad/id";
-import { alignLine, coincideStartToEnd } from "../cad/constraints";
+import { alignLine, coincideStartToEnd, constraintLabel, lineLength } from "../cad/constraints";
 import { lineWithLength } from "../cad/sketch";
 import { loadCadFont, textProfiles } from "../cad/textOutline";
 import { featureLabel } from "../cad/labels";
 import { findFeature } from "../cad/project";
-import type { Feature, FeatureError, SketchEntity } from "../cad/types";
+import type { Feature, FeatureError, SketchConstraint, SketchEntity } from "../cad/types";
 import { lastBodyId, useEditor } from "../store/editor";
 import { Button } from "./ui/button";
 
@@ -70,17 +70,48 @@ function SelectionProperties() {
     return (
       <div className="flex flex-col gap-3">
         <EntityFields sketchId={sketch.id} entity={entity} onChange={(patch) => updateEntity(sketch.id, entity.id, patch)} />
+        <ConstraintPanel sketchId={sketch.id} entityId={entity.id} constraints={sketch.constraints ?? []} />
         {error ? <p className="text-xs text-danger">{error.message}</p> : null}
       </div>
     );
   }
 
   if (!feature || feature.type === "sketch") {
-    return <p className="text-sm text-muted">Esboço {feature?.type === "sketch" ? feature.plane : ""}. Selecione uma entidade para editar as cotas.</p>;
+    return (
+      <div className="flex flex-col gap-2">
+        <p className="text-sm text-muted">
+          Esboço {feature?.type === "sketch" ? feature.plane : ""}
+          {feature?.type === "sketch" && feature.faceRef ? " · na face" : ""}. Selecione uma entidade para editar as cotas.
+        </p>
+        {feature?.type === "sketch" && (feature.constraints?.length ?? 0) > 0 ? (
+          <ConstraintPanel sketchId={feature.id} entityId={null} constraints={feature.constraints ?? []} />
+        ) : null}
+      </div>
+    );
   }
 
   return (
     <div className="flex flex-col gap-3">
+      {selection.kind === "face" ? (
+        <div className="flex flex-col gap-2">
+          <Button
+            type="button"
+            size="sm"
+            variant="gold"
+            data-testid="sketch-on-face"
+            onClick={() => {
+              if (!selection.anchor || !selection.normal) {
+                useEditor.getState().flash("Selecione a face no viewport (com ângulo).", "error");
+                return;
+              }
+              useEditor.getState().startSketchOnFace(selection.featureId, selection.anchor, selection.normal, selection.faceId);
+            }}
+          >
+            Esboço nesta face
+          </Button>
+          <p className="text-[11px] text-muted">Desenhe um perfil na face e extruda/corte a partir dela.</p>
+        </div>
+      ) : null}
       {selection.kind === "face" && feature?.type === "extrude" ? (
         <NumberField
           label={selection.normal && Math.abs(selection.normal[2]) < 0.6 ? "Deslocar face" : "Puxar face"}
@@ -89,10 +120,108 @@ function SelectionProperties() {
           onCommit={(value) => useEditor.getState().pullFace(feature.id, value, selection.kind === "face" ? selection.normal : undefined)}
         />
       ) : null}
-      {selection.kind === "face" && feature?.type !== "extrude" ? <p className="text-xs text-gold-dim">Face selecionada. Arraste na vertical para puxar se for o topo de uma extrusão.</p> : null}
       {selection.kind === "edge" ? <EdgeAction anchor={selection.anchor} featureId={selection.featureId} /> : null}
       <FeatureFields feature={feature} onChange={(patch) => updateFeature(feature.id, patch)} />
       {error ? <p className="text-xs text-danger">{error.message}</p> : null}
+    </div>
+  );
+}
+
+function ConstraintPanel({
+  sketchId,
+  entityId,
+  constraints,
+}: {
+  sketchId: string;
+  entityId: string | null;
+  constraints: SketchConstraint[];
+}) {
+  const addConstraint = useEditor((state) => state.addConstraint);
+  const removeConstraint = useEditor((state) => state.removeConstraint);
+  const project = useEditor((state) => state.project);
+  const sketch = project.features.find((feature) => feature.id === sketchId && feature.type === "sketch");
+  const entity = entityId && sketch?.type === "sketch" ? sketch.entities.find((item) => item.id === entityId) : null;
+  const related = constraints.filter((constraint) => {
+    if (!entityId) return true;
+    if ("entityId" in constraint && constraint.entityId === entityId) return true;
+    if (constraint.type === "coincident") return constraint.a.entityId === entityId || constraint.b.entityId === entityId;
+    if (constraint.type === "parallel" || constraint.type === "equal") return constraint.aId === entityId || constraint.bId === entityId;
+    return false;
+  });
+
+  return (
+    <div className="rounded-xl border border-line bg-elevated/50 p-2" data-testid="constraint-panel">
+      <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-gold">Restrições</p>
+      {entity?.kind === "line" ? (
+        <div className="mt-2 flex flex-wrap gap-1">
+          <button
+            type="button"
+            className="h-7 rounded-lg border border-line bg-white px-2 text-[11px]"
+            data-testid="constraint-horizontal"
+            onClick={() => addConstraint(sketchId, { id: uid(), type: "horizontal", entityId: entity.id })}
+          >
+            H
+          </button>
+          <button
+            type="button"
+            className="h-7 rounded-lg border border-line bg-white px-2 text-[11px]"
+            data-testid="constraint-vertical"
+            onClick={() => addConstraint(sketchId, { id: uid(), type: "vertical", entityId: entity.id })}
+          >
+            V
+          </button>
+          <button
+            type="button"
+            className="h-7 rounded-lg border border-line bg-white px-2 text-[11px]"
+            data-testid="constraint-length"
+            onClick={() =>
+              addConstraint(sketchId, { id: uid(), type: "length", entityId: entity.id, value: lineLength(entity) })
+            }
+          >
+            Comprimento
+          </button>
+          <button
+            type="button"
+            className="h-7 rounded-lg border border-line bg-white px-2 text-[11px]"
+            data-testid="constraint-parallel"
+            onClick={() => {
+              const other =
+                sketch?.type === "sketch"
+                  ? [...sketch.entities].reverse().find((item) => item.kind === "line" && item.id !== entity.id)
+                  : undefined;
+              if (!other || other.kind !== "line") {
+                useEditor.getState().flash("Precisa de outra linha no esboço para paralelo.", "error");
+                return;
+              }
+              addConstraint(sketchId, { id: uid(), type: "parallel", aId: other.id, bId: entity.id });
+            }}
+          >
+            Paralelo
+          </button>
+        </div>
+      ) : null}
+      {entity?.kind === "circle" ? (
+        <div className="mt-2">
+          <button
+            type="button"
+            className="h-7 rounded-lg border border-line bg-white px-2 text-[11px]"
+            onClick={() => addConstraint(sketchId, { id: uid(), type: "radius", entityId: entity.id, value: entity.radius })}
+          >
+            Fixar raio
+          </button>
+        </div>
+      ) : null}
+      <ul className="mt-2 flex flex-col gap-1">
+        {related.length === 0 ? <li className="text-[11px] text-muted">Nenhuma ainda. H/V e coincidência surgem ao desenhar.</li> : null}
+        {related.map((constraint) => (
+          <li key={constraint.id} className="flex items-center justify-between gap-2 text-[11px] text-ink">
+            <span>{constraintLabel(constraint)}</span>
+            <button type="button" className="text-muted hover:text-danger" onClick={() => removeConstraint(sketchId, constraint.id)}>
+              ×
+            </button>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
@@ -106,6 +235,8 @@ function EntityFields({
   entity: SketchEntity;
   onChange: (patch: Record<string, number>) => void;
 }) {
+  const addConstraint = useEditor((state) => state.addConstraint);
+
   if (entity.kind === "rectangle") {
     return (
       <div className="grid grid-cols-2 gap-2" data-sketch={sketchId}>
@@ -153,10 +284,37 @@ function EntityFields({
   const length = Math.hypot(entity.x2 - entity.x1, entity.y2 - entity.y1);
   return (
     <div className="grid grid-cols-2 gap-2">
-      <NumberField label="Comprimento" value={length} min={0.1} testId="prop-length" onCommit={(next) => onChange(lineWithLength(entity, next))} />
+      <NumberField
+        label="Comprimento"
+        value={length}
+        min={0.1}
+        testId="prop-length"
+        onCommit={(next) => {
+          onChange(lineWithLength(entity, next));
+          addConstraint(sketchId, { id: uid(), type: "length", entityId: entity.id, value: next });
+        }}
+      />
       <span className="col-span-2 flex flex-wrap gap-1">
-        <button type="button" className="h-8 flex-1 rounded-xl border border-line bg-white text-xs text-ink" onClick={() => onChange(alignLine(entity, "horizontal"))}>Horizontal</button>
-        <button type="button" className="h-8 flex-1 rounded-xl border border-line bg-white text-xs text-ink" onClick={() => onChange(alignLine(entity, "vertical"))}>Vertical</button>
+        <button
+          type="button"
+          className="h-8 flex-1 rounded-xl border border-line bg-white text-xs text-ink"
+          onClick={() => {
+            onChange(alignLine(entity, "horizontal"));
+            addConstraint(sketchId, { id: uid(), type: "horizontal", entityId: entity.id });
+          }}
+        >
+          Horizontal
+        </button>
+        <button
+          type="button"
+          className="h-8 flex-1 rounded-xl border border-line bg-white text-xs text-ink"
+          onClick={() => {
+            onChange(alignLine(entity, "vertical"));
+            addConstraint(sketchId, { id: uid(), type: "vertical", entityId: entity.id });
+          }}
+        >
+          Vertical
+        </button>
         <button
           type="button"
           className="h-8 flex-1 rounded-xl border border-line bg-white text-xs text-ink"
@@ -165,6 +323,12 @@ function EntityFields({
             const previous = sketch?.type === "sketch" ? [...sketch.entities].reverse().find((item) => item.kind === "line" && item.id !== entity.id) : undefined;
             if (!previous || previous.kind !== "line") return;
             onChange(coincideStartToEnd(previous, entity));
+            addConstraint(sketchId, {
+              id: uid(),
+              type: "coincident",
+              a: { entityId: previous.id, end: "end" },
+              b: { entityId: entity.id, end: "start" },
+            });
           }}
         >
           Coincidir

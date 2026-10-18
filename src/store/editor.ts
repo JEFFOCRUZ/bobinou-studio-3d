@@ -6,7 +6,8 @@ import { latestPullSketch } from "../cad/sketch";
 import { buildTemplate, type TemplateId, type TemplateParams } from "../cad/templates";
 import { parseObj } from "../cad/objImport";
 import { parse3mf } from "../cad/threeMfImport";
-import { placementFromFace } from "../cad/holePlace";
+import { placementFromFace, sketchPlacementFromFace } from "../cad/holePlace";
+import { autoConstraintsForNewLine, solveSketch, type SketchConstraint } from "../cad/constraints";
 import { featuresFromCadQueryCode } from "../cad/cadRecode";
 import { importCadRecodeProgram } from "../cad/cadquery/parseCadRecode";
 import { decomposeMeshToPrimitives } from "../cad/fit/meshDecompose";
@@ -52,6 +53,8 @@ type EditorState = {
   wireframe: boolean;
   toggleWireframe: () => void;
   plane: PlaneId;
+  /** UV-frame origin for the active sketch plane (sketch-on-face). */
+  sketchOrigin: Vec3;
   model: RebuildResult | null;
   kernel: KernelPhase;
   toast: Toast;
@@ -84,6 +87,10 @@ type EditorState = {
   importObjText: (source: string, fileName?: string) => void;
   importMeshFile: (buffer: ArrayBuffer, fileName: string) => void;
   setPlane: (plane: PlaneId) => void;
+  setSketchOrigin: (origin: Vec3) => void;
+  startSketchOnFace: (featureId: string, anchor: Vec3, normal: Vec3, faceId?: number) => void;
+  addConstraint: (sketchId: string, constraint: SketchConstraint) => void;
+  removeConstraint: (sketchId: string, constraintId: string) => void;
   setSelection: (selection: Selection | null) => void;
   setPanelOpen: (open: boolean) => void;
   setSideTab: (tab: "timeline" | "import" | "properties") => void;
@@ -121,12 +128,17 @@ type EditorState = {
 
 let toastTimer = 0;
 
-function reusableSketch(project: ProjectFile, plane: PlaneId): SketchFeature | undefined {
+function sameOrigin(a: Vec3, b: Vec3, eps = 1e-6): boolean {
+  return Math.abs(a[0] - b[0]) <= eps && Math.abs(a[1] - b[1]) <= eps && Math.abs(a[2] - b[2]) <= eps;
+}
+
+function reusableSketch(project: ProjectFile, plane: PlaneId, origin: Vec3): SketchFeature | undefined {
   for (let index = project.features.length - 1; index >= 0; index -= 1) {
     const feature = project.features[index];
     if (feature.type !== "sketch" || feature.plane !== plane) continue;
+    if (!sameOrigin(feature.origin, origin)) continue;
     const consumed = project.features.slice(index + 1).some((item) => item.type === "extrude" && item.sketchId === feature.id);
-    if (!consumed && feature.origin.every((value) => value === 0)) return feature;
+    if (!consumed) return feature;
   }
   return undefined;
 }
@@ -162,6 +174,7 @@ export const useEditor = create<EditorState>((set, get) => ({
   tool: "select",
   wireframe: false,
   plane: "XY",
+  sketchOrigin: [0, 0, 0],
   textCursor: [0, 0],
   model: null,
   kernel: { phase: "loading", busy: false },
@@ -187,12 +200,56 @@ export const useEditor = create<EditorState>((set, get) => ({
   openContextMenu: (contextMenu) => set({ contextMenu }),
   closeContextMenu: () => set({ contextMenu: null }),
   toggleWireframe: () => set((state) => ({ wireframe: !state.wireframe })),
-  setPlane: (plane) => set({ plane }),
-  setSelection: (selection) =>
+  setPlane: (plane) => set({ plane, sketchOrigin: plane === get().plane ? get().sketchOrigin : [0, 0, 0] }),
+  setSketchOrigin: (sketchOrigin) => set({ sketchOrigin }),
+  startSketchOnFace: (featureId, anchor, normal, faceId) => {
+    const placed = sketchPlacementFromFace(anchor, normal);
     set({
+      plane: placed.plane,
+      sketchOrigin: placed.origin,
+      tool: "rectangle",
+      panelOpen: true,
+      sideTab: "timeline",
+      selection: { kind: "face", featureId, faceId: faceId ?? 0, anchor, normal },
+    });
+    get().flash(`Esboço na face (${placed.plane}). Desenhe o perfil; a extrusão sai da face.`, "ok");
+  },
+  addConstraint: (sketchId, constraint) => {
+    get().commit((project) => ({
+      ...project,
+      updatedAt: new Date().toISOString(),
+      features: project.features.map((feature) => {
+        if (feature.type !== "sketch" || feature.id !== sketchId) return feature;
+        const constraints = [...(feature.constraints ?? []), constraint];
+        const entities = solveSketch(feature.entities, constraints);
+        return { ...feature, constraints, entities };
+      }),
+    }));
+  },
+  removeConstraint: (sketchId, constraintId) => {
+    get().commit((project) => ({
+      ...project,
+      updatedAt: new Date().toISOString(),
+      features: project.features.map((feature) => {
+        if (feature.type !== "sketch" || feature.id !== sketchId) return feature;
+        return { ...feature, constraints: (feature.constraints ?? []).filter((item) => item.id !== constraintId) };
+      }),
+    }));
+  },
+  setSelection: (selection) => {
+    const patch: Partial<EditorState> = {
       selection,
       panelOpen: selection ? true : get().panelOpen,
-    }),
+    };
+    if (selection?.kind === "feature" || selection?.kind === "entity") {
+      const feature = get().project.features.find((item) => item.id === selection.featureId);
+      if (feature?.type === "sketch") {
+        patch.plane = feature.plane;
+        patch.sketchOrigin = [...feature.origin] as Vec3;
+      }
+    }
+    set(patch);
+  },
   setPanelOpen: (panelOpen) => set({ panelOpen }),
   setSideTab: (sideTab) => set({ sideTab, panelOpen: true }),
   setLibraryOpen: (libraryOpen) => set({ libraryOpen }),
@@ -350,26 +407,53 @@ export const useEditor = create<EditorState>((set, get) => ({
   rename: (name) => set((state) => ({ dirty: true, project: { ...state.project, name, updatedAt: new Date().toISOString() } })),
   addSketchEntity: (plane, draft) => {
     const entityId = uid();
-    const existing = reusableSketch(get().project, plane);
+    const origin = get().sketchOrigin;
+    const existing = reusableSketch(get().project, plane, origin);
     const sketchId = existing?.id ?? uid();
-    const entity = { ...draft, id: entityId } as SketchEntity;
+    let entity = { ...draft, id: entityId } as SketchEntity;
+    const selection = get().selection;
+    const faceRef =
+      selection?.kind === "face"
+        ? { featureId: selection.featureId, faceId: selection.faceId, normal: selection.normal ?? ([0, 0, 1] as Vec3) }
+        : existing?.faceRef;
+
     get().commit((project) => {
       if (existing) {
+        let constraints = existing.constraints ?? [];
+        if (entity.kind === "line") {
+          const autos = autoConstraintsForNewLine(existing.entities, entity, constraints);
+          constraints = [...constraints, ...autos];
+          entity = solveSketch([...existing.entities, entity], constraints).find((item) => item.id === entityId) ?? entity;
+        }
+        const entities =
+          entity.kind === "line"
+            ? solveSketch([...existing.entities, entity], constraints)
+            : [...existing.entities, entity];
         return {
           ...project,
           updatedAt: new Date().toISOString(),
           features: project.features.map((feature) =>
-            feature.id === sketchId && feature.type === "sketch" ? { ...feature, entities: [...feature.entities, entity] } : feature,
+            feature.id === sketchId && feature.type === "sketch"
+              ? { ...feature, entities, constraints, faceRef: feature.faceRef ?? faceRef }
+              : feature,
           ),
         };
       }
+      let constraints: SketchConstraint[] = [];
+      if (entity.kind === "line") {
+        constraints = autoConstraintsForNewLine([], entity, []);
+        entity = solveSketch([entity], constraints)[0] ?? entity;
+      }
+      const onFace = faceRef ? ` · face` : "";
       const sketch: SketchFeature = {
         type: "sketch",
         id: sketchId,
-        name: `Esboço ${plane}`,
+        name: `Esboço ${plane}${onFace}`,
         plane,
-        origin: [0, 0, 0],
+        origin: [...origin] as Vec3,
         entities: [entity],
+        constraints,
+        faceRef,
       };
       return { ...project, updatedAt: new Date().toISOString(), features: [...project.features, sketch] };
     });
@@ -381,10 +465,17 @@ export const useEditor = create<EditorState>((set, get) => ({
       updatedAt: new Date().toISOString(),
       features: project.features.map((feature) => {
         if (feature.type !== "sketch" || feature.id !== sketchId) return feature;
-        return {
-          ...feature,
-          entities: feature.entities.map((entity) => (entity.id === entityId ? ({ ...entity, ...patch } as SketchEntity) : entity)),
-        };
+        const constraints = feature.constraints ?? [];
+        const entities = solveSketch(feature.entities, constraints, { entityId, patch });
+        // Keep length constraints in sync with edited length
+        const nextConstraints = constraints.map((constraint) => {
+          if (constraint.type !== "length" || constraint.entityId !== entityId) return constraint;
+          const line = entities.find((item) => item.id === entityId);
+          if (!line || line.kind !== "line") return constraint;
+          const value = Math.hypot(line.x2 - line.x1, line.y2 - line.y1);
+          return { ...constraint, value };
+        });
+        return { ...feature, entities, constraints: nextConstraints };
       }),
     }));
   },
@@ -682,6 +773,8 @@ export const useEditor = create<EditorState>((set, get) => ({
       tool: "select",
       sideTab: "import",
       panelOpen: true,
+      plane: "XY",
+      sketchOrigin: [0, 0, 0],
     });
   },
   closeProject: () => {
@@ -696,6 +789,8 @@ export const useEditor = create<EditorState>((set, get) => ({
       tool: "select",
       sideTab: "import",
       panelOpen: true,
+      plane: "XY",
+      sketchOrigin: [0, 0, 0],
     });
     get().flash("Projeto fechado. A cópia salva continua na biblioteca.");
   },
@@ -734,22 +829,41 @@ export const useEditor = create<EditorState>((set, get) => ({
       get().flash("Desenhe um retângulo, círculo ou perfil fechado antes de puxar.", "error");
       return;
     }
-    const existing = project.features.find((feature) => feature.type === "extrude" && feature.sketchId === pull.sketch.id && feature.operation === "new");
+    const faceRef = pull.sketch.faceRef;
+    const op = faceRef ? "cut" : "new";
+    const existing = project.features.find(
+      (feature) => feature.type === "extrude" && feature.sketchId === pull.sketch.id && feature.operation === op,
+    );
     if (existing && existing.type === "extrude") {
       get().updateFeature(existing.id, { distance: height });
       get().flash(`Extrusão puxada para ${height.toFixed(1)} mm.`, "ok");
       return;
     }
+    // Into the solid when sketching on a face: cut along −normal.
+    let direction: 1 | -1 = 1;
+    if (faceRef?.normal) {
+      const n = faceRef.normal;
+      const planeN =
+        pull.sketch.plane === "XY" ? ([0, 0, 1] as Vec3) : pull.sketch.plane === "XZ" ? ([0, 1, 0] as Vec3) : ([1, 0, 0] as Vec3);
+      const into = n[0] * planeN[0] + n[1] * planeN[1] + n[2] * planeN[2];
+      direction = into > 0 ? -1 : 1;
+    }
     get().addFeature({
       type: "extrude",
       id: uid(),
-      name: "Extrusão",
+      name: faceRef ? "Corte na face" : "Extrusão",
       sketchId: pull.sketch.id,
       distance: height,
-      direction: 1,
-      operation: "new",
+      direction,
+      operation: op,
+      targetId: faceRef?.featureId,
     });
-    get().flash(`Perfil puxado ${height.toFixed(1)} mm. A medida continua editável.`, "ok");
+    get().flash(
+      faceRef
+        ? `Corte de ${height.toFixed(1)} mm a partir da face.`
+        : `Perfil puxado ${height.toFixed(1)} mm. A medida continua editável.`,
+      "ok",
+    );
   },
   pullFace: (featureId, distance, normal) => {
     const project = get().project;

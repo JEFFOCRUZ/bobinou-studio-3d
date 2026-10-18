@@ -61,6 +61,20 @@ export type ArcEntity = {
 
 export type SketchEntity = LineEntity | RectangleEntity | CircleEntity | PolygonEntity | EllipseEntity | ArcEntity;
 
+export type SketchConstraint =
+  | { id: string; type: "horizontal"; entityId: string }
+  | { id: string; type: "vertical"; entityId: string }
+  | { id: string; type: "length"; entityId: string; value: number }
+  | { id: string; type: "radius"; entityId: string; value: number }
+  | {
+      id: string;
+      type: "coincident";
+      a: { entityId: string; end: "start" | "end" };
+      b: { entityId: string; end: "start" | "end" };
+    }
+  | { id: string; type: "parallel"; aId: string; bId: string }
+  | { id: string; type: "equal"; aId: string; bId: string };
+
 export type SketchFeature = {
   type: "sketch";
   id: string;
@@ -68,6 +82,10 @@ export type SketchFeature = {
   plane: PlaneId;
   origin: Vec3;
   entities: SketchEntity[];
+  /** 2D constraints solved when entities change. */
+  constraints?: SketchConstraint[];
+  /** Optional solid face this sketch was started on (for UI / rebuild origin). */
+  faceRef?: { featureId: string; faceId?: number; normal: Vec3 };
 };
 
 export type ExtrudeFeature = {

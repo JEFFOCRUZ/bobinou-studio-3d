@@ -183,6 +183,63 @@ export function featuresFromFits(fits: FitResult[], name: string): Feature[] {
   const features: Feature[] = [];
   let baseId: string | null = null;
 
+  const holes = fits.filter((f) => f.role === "subtract" && f.kind === "cylinder");
+  const box = fits.find((f) => f.kind === "box" && f.role === "add");
+
+  // Paramesh-style: plate as sketch → extrude → holes (editable feature tree).
+  if (box && holes.length > 0) {
+    const width = round1(Number(box.params.width));
+    const depth = round1(Number(box.params.depth));
+    const height = round1(Number(box.params.height));
+    const position = (box.params.position as Vec3).map(round1) as Vec3;
+    const sketchId = uid();
+    const extrudeId = uid();
+    // fitBox.position = [centerX, centerY, zBottom]; makeBaseBox is centered on XY.
+    const cx = position[0];
+    const cy = position[1];
+    features.push({
+      type: "sketch",
+      id: sketchId,
+      name: `${name} · perfil`,
+      plane: "XY",
+      origin: [0, 0, position[2]],
+      entities: [{ kind: "rectangle", id: uid(), centerX: cx, centerY: cy, width, height: depth }],
+      constraints: [],
+    });
+    features.push({
+      type: "extrude",
+      id: extrudeId,
+      name: `${name} · placa`,
+      sketchId,
+      distance: height,
+      direction: 1,
+      operation: "new",
+    });
+    baseId = extrudeId;
+    for (const fit of holes) {
+      const radius = Number(fit.params.radius);
+      const center = fit.params.center as Vec3;
+      features.push({
+        type: "hole",
+        id: uid(),
+        name: `Furo Ø${(radius * 2).toFixed(1)}`,
+        diameter: round1(radius * 2),
+        plane: "XY",
+        origin: [0, 0, position[2]],
+        position: [round1(center[0]), round1(center[1])],
+        through: true,
+        depth: height,
+        targetId: extrudeId,
+      });
+    }
+    // Remaining add solids (extra bosses) after the plate.
+    for (const fit of fits) {
+      if (fit === box || fit.role === "subtract") continue;
+      appendPrimitive(features, fit, name, baseId);
+    }
+    return features;
+  }
+
   // Prefer a box or large cylinder as base
   const ordered = [...fits].sort((a, b) => {
     const score = (f: FitResult) => {
@@ -215,72 +272,61 @@ export function featuresFromFits(fits: FitResult[], name: string): Feature[] {
       continue;
     }
 
-    if (fit.kind === "box") {
-      const id = uid();
-      features.push({
-        type: "box",
-        id,
-        name: baseId ? `${name} caixa` : name,
-        width: round1(Number(fit.params.width)),
-        depth: round1(Number(fit.params.depth)),
-        height: round1(Number(fit.params.height)),
-        position: (fit.params.position as Vec3).map(round1) as Vec3,
-        rotation: [0, 0, 0],
-      });
-      if (!baseId) baseId = id;
-      continue;
-    }
-
-    if (fit.kind === "cylinder" && fit.role === "add") {
-      const id = uid();
-      const base = fit.params.base as Vec3;
-      features.push({
-        type: "cylinder",
-        id,
-        name: baseId ? `${name} cilindro` : name,
-        radius: round1(Number(fit.params.radius)),
-        height: round1(Number(fit.params.height)),
-        position: [round1(base[0]), round1(base[1]), round1(base[2])],
-        rotation: [0, 0, 0],
-      });
-      if (!baseId) baseId = id;
-      continue;
-    }
-
-    if (fit.kind === "sphere") {
-      const id = uid();
-      const center = fit.params.center as Vec3;
-      const radius = Number(fit.params.radius);
-      features.push({
-        type: "sphere",
-        id,
-        name: baseId ? `${name} esfera` : name,
-        radius: round1(radius),
-        position: [round1(center[0]), round1(center[1]), round1(center[2] - radius)],
-      });
-      if (!baseId) baseId = id;
-    }
-    // planes skipped as standalone solids — used only for diagnostics
+    const id = appendPrimitive(features, fit, name, baseId);
+    if (id && !baseId) baseId = id;
   }
 
   if (features.length === 0) {
-    // Fallback: first add-fit as box approximation
     const any = fits.find((f) => f.role === "add");
-    if (any?.kind === "cylinder") {
-      const base = any.params.base as Vec3;
-      features.push({
-        type: "cylinder",
-        id: uid(),
-        name,
-        radius: round1(Number(any.params.radius)),
-        height: round1(Number(any.params.height)),
-        position: [round1(base[0]), round1(base[1]), round1(base[2])],
-        rotation: [0, 0, 0],
-      });
-    }
+    if (any) appendPrimitive(features, any, name, null);
   }
 
   return features;
+}
+
+function appendPrimitive(features: Feature[], fit: FitResult, name: string, baseId: string | null): string | null {
+  if (fit.kind === "box" && fit.role === "add") {
+    const id = uid();
+    features.push({
+      type: "box",
+      id,
+      name: baseId ? `${name} caixa` : name,
+      width: round1(Number(fit.params.width)),
+      depth: round1(Number(fit.params.depth)),
+      height: round1(Number(fit.params.height)),
+      position: (fit.params.position as Vec3).map(round1) as Vec3,
+      rotation: [0, 0, 0],
+    });
+    return id;
+  }
+  if (fit.kind === "cylinder" && fit.role === "add") {
+    const id = uid();
+    const base = fit.params.base as Vec3;
+    features.push({
+      type: "cylinder",
+      id,
+      name: baseId ? `${name} cilindro` : name,
+      radius: round1(Number(fit.params.radius)),
+      height: round1(Number(fit.params.height)),
+      position: [round1(base[0]), round1(base[1]), round1(base[2])],
+      rotation: [0, 0, 0],
+    });
+    return id;
+  }
+  if (fit.kind === "sphere" && fit.role === "add") {
+    const id = uid();
+    const center = fit.params.center as Vec3;
+    const radius = Number(fit.params.radius);
+    features.push({
+      type: "sphere",
+      id,
+      name: baseId ? `${name} esfera` : name,
+      radius: round1(radius),
+      position: [round1(center[0]), round1(center[1]), round1(center[2] - radius)],
+    });
+    return id;
+  }
+  return null;
 }
 
 function cadCodeFromFits(fits: FitResult[]): string {

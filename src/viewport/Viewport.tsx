@@ -28,6 +28,7 @@ export function Viewport() {
   handlers.current = {
     tool: () => useEditor.getState().tool,
     plane: () => useEditor.getState().plane,
+    sketchOrigin: () => useEditor.getState().sketchOrigin,
     onSelect: (next) => useEditor.getState().setSelection(next),
     onRectangle: (value) => useEditor.getState().addSketchEntity(useEditor.getState().plane, { kind: "rectangle", ...value }),
     onCircle: (value) => useEditor.getState().addSketchEntity(useEditor.getState().plane, { kind: "circle", ...value }),
@@ -38,6 +39,7 @@ export function Viewport() {
     onSketchPlane: (next) => {
       const editor = useEditor.getState();
       editor.setPlane(next);
+      editor.setSketchOrigin([0, 0, 0]);
       // Só entra em esboço se o usuário já escolheu uma ferramenta de desenho.
       if (editor.tool === "select" || editor.tool === "move" || editor.tool === "rotate") return;
       if (editor.tool === "rectangle" || editor.tool === "circle" || editor.tool === "line") {
@@ -332,7 +334,9 @@ function contextMessage(tool: Tool, plane: PlaneId): string | null {
   if (tool === "rotate") return "Arraste o arco do gizmo para girar no Z, ou use o painel (±90°).";
   if (tool === "hole") return "Clique numa face para colocar o furo. Arraste o centro (azul), o Ø na borda e a seta de profundidade. Enter confirma.";
   if (tool === "slice") return "Corta ou divide o corpo numa altura Z — mantenha abaixo, acima ou ambos.";
-  if (isDrawing(tool)) return `Esboço no plano ${plane}. Arraste na grade. Cotas ao vivo. Concluir esboço → Extrusão (E). Esc cancela.`;
+  if (isDrawing(tool)) {
+    return `Esboço no plano ${plane}. Arraste na grade (snap + H/V auto). Concluir → Extrusão (E). Face selecionada → “Esboço nesta face”. Esc cancela.`;
+  }
   if (tool !== "select") return toolHint(tool);
   return null;
 }
