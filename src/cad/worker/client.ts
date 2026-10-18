@@ -6,6 +6,7 @@ type Response =
   | { id: number; type: "rebuild"; result: RebuildResult }
   | { id: number; type: "stl"; buffer: ArrayBuffer }
   | { id: number; type: "step"; buffer: ArrayBuffer }
+  | { id: number; type: "3mf"; buffer: ArrayBuffer }
   | { id: number; type: "error"; message: string }
   | { id: number; type: "stale" }
   | { type: "ready" }
@@ -96,7 +97,7 @@ class KernelClient {
     else waiter.resolve(data);
   }
 
-  private request(message: { type: "rebuild" | "stl" | "step"; project: ProjectFile }): Promise<Response> {
+  private request(message: { type: "rebuild" | "stl" | "step" | "3mf"; project: ProjectFile }): Promise<Response> {
     const id = this.seq;
     this.seq += 1;
     return new Promise((resolve, reject) => {
@@ -123,6 +124,13 @@ class KernelClient {
     await this.readyPromise;
     const response = await this.request({ type: "step", project });
     if (response.type !== "step") throw new Error("Resposta inválida do kernel.");
+    return response.buffer;
+  }
+
+  async export3MF(project: ProjectFile): Promise<ArrayBuffer> {
+    await this.readyPromise;
+    const response = await this.request({ type: "3mf", project });
+    if (response.type !== "3mf") throw new Error("Resposta inválida do kernel.");
     return response.buffer;
   }
 }

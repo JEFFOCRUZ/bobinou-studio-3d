@@ -1,13 +1,15 @@
 import opencascade from "replicad-opencascadejs";
 import wasmUrl from "replicad-opencascadejs/wasm?url";
 import { setOC } from "replicad";
-import { meshProject, projectToSTEP, projectToSTL } from "../kernel/rebuild";
+import { meshProject, prepareStepImports, projectToSTEP, projectToSTL } from "../kernel/rebuild";
+import { write3mf } from "../threeMfExport";
 import type { ProjectFile, RebuildResult } from "../types";
 
 type Request =
   | { id: number; type: "rebuild"; project: ProjectFile }
   | { id: number; type: "stl"; project: ProjectFile }
-  | { id: number; type: "step"; project: ProjectFile };
+  | { id: number; type: "step"; project: ProjectFile }
+  | { id: number; type: "3mf"; project: ProjectFile };
 
 let ready: Promise<void> | null = null;
 
@@ -24,6 +26,7 @@ function transfersFor(result: RebuildResult): Transferable[] {
 
 async function handle(request: Request): Promise<void> {
   await init();
+  await prepareStepImports(request.project);
   if (request.type === "rebuild") {
     const result = meshProject(request.project);
     self.postMessage({ id: request.id, type: "rebuild", result }, { transfer: transfersFor(result) });
@@ -33,6 +36,17 @@ async function handle(request: Request): Promise<void> {
     const bytes = await projectToSTL(request.project);
     const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
     self.postMessage({ id: request.id, type: "stl", buffer }, { transfer: [buffer] });
+    return;
+  }
+  if (request.type === "3mf") {
+    const meshed = meshProject(request.project);
+    if (meshed.bodies.length === 0) throw new Error("Não há malha para exportar em 3MF.");
+    const bytes = write3mf(
+      meshed.bodies.map((body) => ({ name: body.name, positions: body.positions, indices: body.indices })),
+      request.project.name,
+    );
+    const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+    self.postMessage({ id: request.id, type: "3mf", buffer }, { transfer: [buffer] });
     return;
   }
   const bytes = await projectToSTEP(request.project);

@@ -47,6 +47,8 @@ export function featureLabel(feature: Feature): string {
       return `Corte Z ${trim(feature.height)} mm (${feature.keep === "both" ? "dividir" : feature.keep === "below" ? "baixo" : "cima"})`;
     case "mesh-import":
       return feature.name || "Malha importada";
+    case "step-import":
+      return feature.name || "STEP importado";
   }
 }
 

@@ -453,6 +453,36 @@ function FeatureFields({ feature, onChange }: { feature: Feature; onChange: (pat
       </div>
     );
   }
+  if (feature.type === "step-import") {
+    return (
+      <div className="flex flex-col gap-2">
+        <p className="text-xs text-muted">Sólido STEP (B-Rep). Mova/gire ou use booleanos; a geometria interna não é paramétrica.</p>
+        <div className="grid grid-cols-2 gap-2">
+          <NumberField
+            label="X"
+            value={feature.translation[0]}
+            onCommit={(x) => onChange({ translation: [x, feature.translation[1], feature.translation[2]] })}
+          />
+          <NumberField
+            label="Y"
+            value={feature.translation[1]}
+            onCommit={(y) => onChange({ translation: [feature.translation[0], y, feature.translation[2]] })}
+          />
+          <NumberField
+            label="Z"
+            value={feature.translation[2]}
+            onCommit={(z) => onChange({ translation: [feature.translation[0], feature.translation[1], z] })}
+          />
+          <NumberField
+            label="Rotação Z"
+            value={feature.rotation[2]}
+            suffix="°"
+            onCommit={(rz) => onChange({ rotation: [feature.rotation[0], feature.rotation[1], rz] })}
+          />
+        </div>
+      </div>
+    );
+  }
   if (feature.type === "boolean") return <p className="text-sm text-muted">Operação {feature.operation} entre dois sólidos. Exclua este recurso para restaurar os corpos.</p>;
   return null;
 }

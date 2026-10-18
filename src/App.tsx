@@ -155,6 +155,21 @@ export default function App() {
     }
   }
 
+  async function export3mf() {
+    const current = useEditor.getState();
+    if ((current.model?.bodies.length ?? 0) === 0) {
+      current.flash("Não há sólido para exportar.", "error");
+      return;
+    }
+    try {
+      const buffer = await getKernel().export3MF(current.project);
+      downloadBytes(new Uint8Array(buffer), `${fileSlug(current.project.name)}.3mf`, "model/3mf");
+      current.flash("3MF exportado para o fatiador.", "ok");
+    } catch (error) {
+      current.flash(error instanceof Error ? error.message : "Falha ao exportar 3MF.", "error");
+    }
+  }
+
   return (
     <div className="relative flex h-dvh flex-col overflow-hidden bg-canvas text-ink">
       {kernelBusy ? (
@@ -163,7 +178,11 @@ export default function App() {
         </div>
       ) : null}
 
-      <TopBar onExportStl={() => void exportStl()} onExportStep={() => void exportStep()} />
+      <TopBar
+        onExportStl={() => void exportStl()}
+        onExportStep={() => void exportStep()}
+        onExport3mf={() => void export3mf()}
+      />
 
       {/* FluidCAD-style docked shell: tools | viewport | side dock */}
       <div className="relative flex min-h-0 flex-1">

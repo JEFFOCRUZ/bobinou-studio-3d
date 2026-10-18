@@ -4,6 +4,7 @@ import {
   drawEllipse,
   drawRectangle,
   FaceFinder,
+  importSTEP,
   topMost,
   type EdgeFinder,
   makeBaseBox,
@@ -16,6 +17,7 @@ import {
 } from "replicad";
 import { add, dot, planeNormal, planeToWorld, projectBBox, scale } from "../planes";
 import { arcSector, closedLoops, polygonLoop } from "../sketch";
+import { base64ToBytes } from "../stepImport";
 import type {
   BodyMesh,
   BooleanFeature,
@@ -39,6 +41,7 @@ import type {
   SketchFeature,
   SphereFeature,
   SliceFeature,
+  StepImportFeature,
   MeshImportFeature,
   TextFeature,
   TransformFeature,
@@ -46,6 +49,9 @@ import type {
 } from "../types";
 import { meshNormals, meshVolumeEstimate, transformMesh } from "../objImport";
 import { pointInLoop } from "../textOutline";
+
+/** Cached STEP solids keyed by feature id + data fingerprint. */
+const stepShapeCache = new Map<string, Shape3D>();
 
 type Profile = {
   solid: Shape3D;
@@ -299,12 +305,46 @@ function applyTransform(bodies: Body[], feature: TransformFeature): void {
 function applyFillet(bodies: Body[], feature: FilletFeature | ChamferFeature): void {
   const target = lastBody(bodies, feature.targetId);
   const amount = feature.type === "fillet" ? feature.radius : feature.distance;
-  if (amount <= 0) throw new Error("O raio deve ser maior que zero.");
+  if (amount <= 0) throw new Error(feature.type === "fillet" ? "O raio do filete deve ser maior que zero." : "A distância do chanfro deve ser maior que zero.");
   const filter = feature.anchor
     ? (finder: EdgeFinder) => finder.near(feature.anchor as Vec3, 0.75)
     : undefined;
-  target.shape = feature.type === "fillet" ? target.shape.fillet(amount, filter) : target.shape.chamfer(amount, filter);
+  try {
+    target.shape = feature.type === "fillet" ? target.shape.fillet(amount, filter) : target.shape.chamfer(amount, filter);
+  } catch (error) {
+    const tip =
+      feature.type === "fillet"
+        ? `Filete de ${amount} mm não cabe nesta aresta — reduza o raio ou escolha outra borda.`
+        : `Chanfro de ${amount} mm não cabe nesta aresta — reduza a distância.`;
+    throw new Error(error instanceof Error && error.message ? `${tip} (${error.message})` : tip);
+  }
   target.featureIds.push(feature.id);
+}
+
+export async function prepareStepImports(project: ProjectFile): Promise<void> {
+  for (const feature of project.features) {
+    if (feature.type !== "step-import" || feature.suppressed) continue;
+    const key = `${feature.id}:${feature.data.length}:${feature.data.slice(0, 48)}`;
+    if (stepShapeCache.has(key)) {
+      stepShapeCache.set(feature.id, stepShapeCache.get(key)!);
+      continue;
+    }
+    const bytes = base64ToBytes(feature.data);
+    const copy = new Uint8Array(bytes.byteLength);
+    copy.set(bytes);
+    const blob = new Blob([copy.buffer], { type: "application/STEP" });
+    const shape = await importSTEP(blob);
+    const solid = asSolid(shape, "O STEP não contém um sólido B-Rep válido.");
+    const placed = place(solid, feature.translation, feature.rotation);
+    stepShapeCache.set(key, placed);
+    stepShapeCache.set(feature.id, placed);
+  }
+}
+
+function stepImportShape(feature: StepImportFeature): Shape3D {
+  const shape = stepShapeCache.get(feature.id);
+  if (!shape) throw new Error("STEP ainda não foi carregado. Aguarde o kernel.");
+  return shape;
 }
 
 function axisVector(axis: "X" | "Y" | "Z"): Vec3 {
@@ -609,6 +649,14 @@ export function buildProject(project: ProjectFile): Build {
           break;
         case "mesh-import":
           // Handled in meshProject — no B-Rep solid.
+          break;
+        case "step-import":
+          bodies.push({
+            featureId: feature.id,
+            name: feature.name,
+            featureIds: [feature.id],
+            shape: stepImportShape(feature),
+          });
           break;
         default:
           break;

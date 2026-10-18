@@ -1,25 +1,23 @@
-# Roadmap — BOBINOU STUDIO 3D
+# Roadmap — BOBINOU STUDIO CAD
 
 A equivalência com o Shapr3D é evolução. O MVP é o cenário da placa com furo, salvo e exportado em STL válido.
 
-## Agora
-
-- Snap do esboço a vértice e ao ponto médio, além da grade de 1 mm.
-- Puxar faces laterais, não só a distância da extrusão. A face de uma extrusão já altera a cota.
-- Publicar na Vercel e repetir o cenário da placa no build publicado.
-
 ## Feito nesta rodada
 
-- Esboço na face plana (origem + plano a partir da normal; extrusão vira corte).
-- Solver 2D: horizontal, vertical, coincidente, comprimento, paralelo, raio (com auto H/V ao desenhar).
-- Reverse placa+furos → árvore sketch → extrude → holes.
+- Snap do esboço a vértice, ponto médio e aresta, além da grade de 1 mm (com soft H/V no arraste).
+- Puxar faces de extrusão e de caixa (âncora da face oposta).
+- Exportação 3MF + relatório de impressão (parede / bico).
+- Importação STEP (B-Rep em base64 no projeto).
+- Seção em Z e transparência no viewport.
+- Reverse: placa + furos + cavidades (pockets) + bosses com boolean.
+- Constraints 2D, esboço na face, layout FluidCAD, marca BOBINOU STUDIO CAD.
+- Filete/chanfro com mensagens de erro claras; UI de revolução / loft / espelho / padrão.
 
 ## Em seguida
 
-- Revolução de 360° em torno de um eixo, usando o `revolve` já existente no replicad.
 - Liberar a memória nativa do Open CASCADE ao descartar o sólido anterior.
 - Plano de trabalho afastado da origem e origem do esboço editável.
-- Snap a vértice, ponto médio e aresta, além da grade de 1 mm.
+- Validar um STL/3MF real no fatiador além do teste de malha fechada.
 
 ## Persistência
 
@@ -27,17 +25,10 @@ A equivalência com o Shapr3D é evolução. O MVP é o cenário da placa com fu
 - Sincronizar conflito quando o mesmo projeto muda em dois navegadores.
 - Histórico de versões do JSON paramétrico.
 
-## Exportação e impressão
-
-- STEP como intercâmbio estável, com um sólido por corpo e unidade milímetro explícita.
-- Relatório de parede mínima e de furo menor que o bico, sem virar um fatiador.
-- Validar um STL real no fatiador (PrusaSlicer ou Cura) além do teste de malha fechada.
-
 ## Ainda longe do Shapr3D
 
-- Restrições de esboço e arraste com solução simultânea.
-- Empurrar/puxar uma face mantendo o histórico.
-- Nervura, rosca, espelhamento e padrão. A casca com topo aberto já existe.
+- Restrições de esboço e arraste com solução simultânea completa.
+- Nervura, rosca. A casca com topo aberto já existe.
 - Montagens e desenhos 2D.
 - Seleção topológica estável entre regenerações (nome de face, não o id transitório).
 - Gestos de toque no nível de um app de tablet.

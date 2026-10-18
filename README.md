@@ -16,7 +16,8 @@ Modelador CAD no navegador para peças de impressão 3D. O fluxo principal é **
 - Desfazer e refazer.
 - Projetos paramétricos em JSON, salvos neste navegador.
 - Nuvem opcional via Supabase.
-- Exportação STL binária (milímetros) e STEP.
+- Exportação STL binária (milímetros), STEP e 3MF; importação STEP B-Rep.
+- Snap a vértice/meio/aresta, seção em Z, transparência, puxar faces de caixa.
 
 ## Rodar localmente
 

@@ -1,11 +1,12 @@
 import { create } from "zustand";
-import { lateralPatch } from "../cad/faceEdit";
+import { lateralPatch, pushBoxFace } from "../cad/faceEdit";
 import { uid } from "../cad/id";
 import { createProject } from "../cad/project";
 import { latestPullSketch } from "../cad/sketch";
 import { buildTemplate, type TemplateId, type TemplateParams } from "../cad/templates";
 import { parseObj } from "../cad/objImport";
 import { parse3mf } from "../cad/threeMfImport";
+import { bytesToBase64, looksLikeStep } from "../cad/stepImport";
 import { placementFromFace, sketchPlacementFromFace } from "../cad/holePlace";
 import { autoConstraintsForNewLine, solveSketch, type SketchConstraint } from "../cad/constraints";
 import { featuresFromCadQueryCode } from "../cad/cadRecode";
@@ -57,6 +58,12 @@ type EditorState = {
   tool: Tool;
   wireframe: boolean;
   toggleWireframe: () => void;
+  /** Body mesh opacity 0.15–1. */
+  bodyOpacity: number;
+  setBodyOpacity: (opacity: number) => void;
+  /** Section cut at Z = height (mm). null = off. */
+  sectionHeight: number | null;
+  setSectionHeight: (height: number | null) => void;
   plane: PlaneId;
   /** UV-frame origin for the active sketch plane (sketch-on-face). */
   sketchOrigin: Vec3;
@@ -91,6 +98,7 @@ type EditorState = {
   finishSketch: () => void;
   importObjText: (source: string, fileName?: string) => void;
   importMeshFile: (buffer: ArrayBuffer, fileName: string) => void;
+  importStepFile: (buffer: ArrayBuffer, fileName: string) => void;
   setPlane: (plane: PlaneId) => void;
   setSketchOrigin: (origin: Vec3) => void;
   startSketchOnFace: (featureId: string, anchor: Vec3, normal: Vec3, faceId?: number) => void;
@@ -178,6 +186,8 @@ export const useEditor = create<EditorState>((set, get) => ({
   selection: null,
   tool: "select",
   wireframe: false,
+  bodyOpacity: 1,
+  sectionHeight: null,
   plane: "XY",
   sketchOrigin: [0, 0, 0],
   textCursor: [0, 0],
@@ -193,6 +203,8 @@ export const useEditor = create<EditorState>((set, get) => ({
   contextMenu: null,
   holeDraft: null,
   confirm: null,
+  setBodyOpacity: (opacity) => set({ bodyOpacity: Math.min(1, Math.max(0.15, opacity)) }),
+  setSectionHeight: (height) => set({ sectionHeight: height }),
   setTool: (tool) =>
     set({
       tool,
@@ -713,6 +725,10 @@ export const useEditor = create<EditorState>((set, get) => ({
         get().importStlFile(buffer, fileName);
         return;
       }
+      if (lower.endsWith(".step") || lower.endsWith(".stp")) {
+        get().importStepFile(buffer, fileName);
+        return;
+      }
       const mesh = lower.endsWith(".3mf")
         ? parse3mf(buffer, fileName)
         : parseObj(new TextDecoder().decode(buffer), fileName);
@@ -729,6 +745,28 @@ export const useEditor = create<EditorState>((set, get) => ({
       get().flash(`“${mesh.name}” importado. Edite escala/giro no painel ou arraste na mesa.`, "ok");
     } catch (error) {
       get().flash(error instanceof Error ? error.message : "Falha ao importar a malha.", "error");
+    }
+  },
+  importStepFile: (buffer, fileName) => {
+    try {
+      const bytes = new Uint8Array(buffer);
+      if (!looksLikeStep(bytes)) {
+        get().flash("O arquivo não parece um STEP (ISO-10303-21).", "error");
+        return;
+      }
+      const name = fileName.replace(/\.(step|stp)$/i, "") || "STEP importado";
+      get().addFeature({
+        type: "step-import",
+        id: uid(),
+        name,
+        data: bytesToBase64(bytes),
+        translation: [0, 0, 0],
+        rotation: [0, 0, 0],
+      });
+      set({ sideTab: "timeline", panelOpen: true });
+      get().flash(`STEP “${name}” importado como sólido B-Rep editável (mover/girar/boolean).`, "ok");
+    } catch (error) {
+      get().flash(error instanceof Error ? error.message : "Falha ao importar STEP.", "error");
     }
   },
   placeText: (position) => {
@@ -873,8 +911,24 @@ export const useEditor = create<EditorState>((set, get) => ({
   pullFace: (featureId, distance, normal) => {
     const project = get().project;
     const feature = project.features.find((item) => item.id === featureId);
-    if (!feature || feature.type !== "extrude") {
-      get().flash("Esta face não pertence a uma extrusão editável.", "error");
+    if (!feature) {
+      get().flash("Selecione uma face de extrusão ou caixa.", "error");
+      return;
+    }
+    if (feature.type === "box") {
+      const n = normal ?? ([0, 0, 1] as Vec3);
+      const vertical = Math.abs(n[2]) >= 0.6;
+      const delta = vertical ? distance - feature.height : distance;
+      const patch = pushBoxFace(feature, n, delta);
+      if (!patch) {
+        get().flash("Não deu para deslocar essa face da caixa.", "error");
+        return;
+      }
+      get().updateFeature(featureId, patch);
+      return;
+    }
+    if (feature.type !== "extrude") {
+      get().flash("Esta face não pertence a uma extrusão ou caixa editável.", "error");
       return;
     }
     const vertical = !normal || Math.abs(normal[2]) >= 0.6;
@@ -957,6 +1011,7 @@ const BODY_FEATURE_TYPES = new Set([
   "circular-pattern",
   "transform",
   "hole",
+  "step-import",
 ]);
 
 /** Prefer mesh body id; fall back to the last solid-producing feature in the tree. */

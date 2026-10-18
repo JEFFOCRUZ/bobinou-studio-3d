@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { ViewHelper } from "three/examples/jsm/helpers/ViewHelper.js";
+import { softAxisSnap, snapUv, type SketchEdge } from "../cad/snap";
 import { planeToWorld, planeNormal, snapMm, worldToPlane } from "../cad/planes";
 import type { BBox, BodyMesh, PlaneId, Selection, Tool, Vec3 } from "../cad/types";
 import type { ProfileBounds } from "../cad/sketch";
@@ -27,8 +28,13 @@ export type ViewportHandlers = {
   onPull: (distance: number) => void;
   onPlaceText: (position: [number, number]) => void;
   sketchPoints: () => [number, number][];
+  sketchEdges: () => { vertices: [number, number][]; mids: [number, number][]; edges: SketchEdge[] };
   wireframe: () => boolean;
+  bodyOpacity: () => number;
+  sectionHeight: () => number | null;
   extrudeDistance: (featureId: string) => number | null;
+  /** Distance for pullable faces — extrude height or box height along Z. */
+  pullableDistance: (featureId: string) => number | null;
   onPullFace: (featureId: string, value: number, normal: Vec3) => void;
   holeDraft: () => HoleDraft | null;
   onBeginHole: (featureId: string, anchor: Vec3, normal: Vec3) => void;
@@ -83,6 +89,8 @@ export type ViewportApi = {
   setView: (view: ViewName) => void;
   fit: (bbox: BBox | null) => void;
   setOrtho: (enabled: boolean) => void;
+  setSection: (height: number | null) => void;
+  setBodyOpacity: (opacity: number) => void;
   dispose: () => void;
 };
 
@@ -116,6 +124,7 @@ export function createViewport(host: HTMLElement, handlers: ViewportHandlers): V
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.05;
+  renderer.localClippingEnabled = true;
   host.appendChild(renderer.domElement);
 
   const controls = new OrbitControls(active, renderer.domElement);
@@ -170,6 +179,9 @@ export function createViewport(host: HTMLElement, handlers: ViewportHandlers): V
   const clock = new THREE.Clock();
   let lastSelection: Selection | null = null;
   let holePreviewKey = "";
+  let sectionHeight: number | null = handlers.sectionHeight();
+  let bodyOpacity = handlers.bodyOpacity();
+  const clipPlane = new THREE.Plane(new THREE.Vector3(0, 0, -1), 0);
 
   function resize() {
     const width = host.clientWidth || 1;
@@ -304,20 +316,20 @@ export function createViewport(host: HTMLElement, handlers: ViewportHandlers): V
     if (t < 0) return null;
     const world = raycaster.ray.origin.clone().add(raycaster.ray.direction.clone().multiplyScalar(t));
     const uv = worldToPlane(plane, sketchOrigin, [world.x, world.y, world.z]);
-    return snapToSketch([snapMm(uv[0]), snapMm(uv[1])]);
+    return snapToSketch(uv);
   }
 
   function snapToSketch(uv: [number, number]): [number, number] {
-    let best = uv;
-    let bestDistance = 2;
-    for (const point of handlers.sketchPoints()) {
-      const distance = Math.hypot(point[0] - uv[0], point[1] - uv[1]);
-      if (distance <= bestDistance) {
-        bestDistance = distance;
-        best = point;
-      }
-    }
-    return best;
+    const targets = handlers.sketchEdges();
+    const points = handlers.sketchPoints();
+    const snapped = snapUv(uv, {
+      vertices: targets.vertices.length > 0 ? targets.vertices : points,
+      mids: targets.mids,
+      edges: targets.edges,
+      grid: 1,
+      tol: 1.25,
+    });
+    return snapped.uv;
   }
 
   function screenOf(point: Vec3): { x: number; y: number } | null {
@@ -342,10 +354,12 @@ export function createViewport(host: HTMLElement, handlers: ViewportHandlers): V
     const origin = handlers.sketchOrigin();
     const start = drag.start;
     if (drag.kind === "line") {
-      replaceLines(draftGroup, [{ points: linePoints(plane, origin, start, current), color: 0x2f6fed }]);
-      const mid = screenOf(planeToWorldSafe(plane, origin, [(start[0] + current[0]) / 2, (start[1] + current[1]) / 2]));
-      const length = Math.hypot(current[0] - start[0], current[1] - start[1]);
-      handlers.onLabel(mid ? { text: `${length.toFixed(0)} mm`, x: mid.x, y: mid.y } : null);
+      const axis = softAxisSnap(start, current);
+      replaceLines(draftGroup, [{ points: linePoints(plane, origin, start, axis), color: 0x2f6fed }]);
+      const mid = screenOf(planeToWorldSafe(plane, origin, [(start[0] + axis[0]) / 2, (start[1] + axis[1]) / 2]));
+      const length = Math.hypot(axis[0] - start[0], axis[1] - start[1]);
+      const hv = axis[1] === start[1] ? " H" : axis[0] === start[0] ? " V" : "";
+      handlers.onLabel(mid ? { text: `${length.toFixed(0)} mm${hv}`, x: mid.x, y: mid.y } : null);
       return;
     }
     if (drag.kind === "circle") {
@@ -365,8 +379,9 @@ export function createViewport(host: HTMLElement, handlers: ViewportHandlers): V
     if (!drag) return;
     const start = drag.start;
     if (drag.kind === "line") {
-      if (Math.hypot(current[0] - start[0], current[1] - start[1]) >= 0.5) {
-        handlers.onLine({ x1: start[0], y1: start[1], x2: current[0], y2: current[1] });
+      const end = softAxisSnap(start, current);
+      if (Math.hypot(end[0] - start[0], end[1] - start[1]) >= 0.5) {
+        handlers.onLine({ x1: start[0], y1: start[1], x2: end[0], y2: end[1] });
       }
     } else if (drag.kind === "circle") {
       const radius = Math.hypot(current[0] - start[0], current[1] - start[1]);
@@ -552,7 +567,7 @@ export function createViewport(host: HTMLElement, handlers: ViewportHandlers): V
     const hit = raycastPointer(event)[0];
     if (hit && tool === "select") {
       const featureId = String((hit.object.parent as THREE.Object3D | null)?.userData.featureId ?? hit.object.userData.featureId ?? "");
-      const distance = featureId ? handlers.extrudeDistance(featureId) : null;
+      const distance = featureId ? handlers.pullableDistance(featureId) : null;
       const frame = faceFrame(hit);
       if (featureId && distance != null && frame) {
         facePull = { pointer: event.pointerId, featureId, startY: event.clientY, startDistance: distance, mmPerPx: millimetersPerPixel(), value: distance, moved: false, normal: frame.normal };
@@ -979,6 +994,7 @@ export function createViewport(host: HTMLElement, handlers: ViewportHandlers): V
         geometry.setAttribute("normal", new THREE.BufferAttribute(body.normals, 3));
         geometry.setIndex(new THREE.BufferAttribute(body.indices, 1));
         const selected = Boolean(selection && (selection.featureId === body.featureId || body.featureIds.includes(selection.featureId)));
+        const opacity = Math.min(1, Math.max(0.15, bodyOpacity));
         const material = new THREE.MeshStandardMaterial({
           color: selected ? 0x7aa4d9 : 0x8e949e,
           wireframe: handlers.wireframe(),
@@ -986,6 +1002,10 @@ export function createViewport(host: HTMLElement, handlers: ViewportHandlers): V
           metalness: 0.08,
           emissive: selected ? 0x1a3a66 : 0x000000,
           emissiveIntensity: selected ? 0.18 : 0,
+          transparent: opacity < 0.999,
+          opacity,
+          depthWrite: opacity >= 0.999,
+          clippingPlanes: sectionHeight != null ? [clipPlane] : [],
           polygonOffset: true,
           polygonOffsetFactor: 1,
           polygonOffsetUnits: 1,
@@ -1105,6 +1125,22 @@ export function createViewport(host: HTMLElement, handlers: ViewportHandlers): V
       (helper as unknown as { camera: THREE.Camera }).camera = active;
       syncOrthoFrustum();
       controls.update();
+    },
+    setSection(height) {
+      sectionHeight = height;
+      if (height != null) clipPlane.constant = height;
+      // Rebuild materials with/without clip by re-applying last bodies.
+      this.setBodies(bodies, lastSelection);
+    },
+    setBodyOpacity(opacity) {
+      bodyOpacity = Math.min(1, Math.max(0.15, opacity));
+      for (const mesh of meshes) {
+        const material = mesh.material as THREE.MeshStandardMaterial;
+        material.transparent = bodyOpacity < 0.999;
+        material.opacity = bodyOpacity;
+        material.depthWrite = bodyOpacity >= 0.999;
+        material.needsUpdate = true;
+      }
     },
     dispose() {
       disposed = true;

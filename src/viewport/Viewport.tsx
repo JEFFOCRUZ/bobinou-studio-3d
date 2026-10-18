@@ -1,6 +1,7 @@
 import { LoaderCircle } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { sketchPreview } from "../cad/preview";
+import { sketchEdgesFromEntities } from "../cad/snap";
 import { latestPullSketch } from "../cad/sketch";
 import type { PlaneId, Tool } from "../cad/types";
 import { cn } from "../lib/cn";
@@ -19,6 +20,8 @@ export function Viewport() {
 
   const tool = useEditor((state) => state.tool);
   const wireframe = useEditor((state) => state.wireframe);
+  const bodyOpacity = useEditor((state) => state.bodyOpacity);
+  const sectionHeight = useEditor((state) => state.sectionHeight);
   const plane = useEditor((state) => state.plane);
   const model = useEditor((state) => state.model);
   const selection = useEditor((state) => state.selection);
@@ -55,9 +58,17 @@ export function Viewport() {
     onPull: (distance) => useEditor.getState().pullExtrude(distance),
     onPlaceText: (position) => useEditor.getState().placeText(position),
     wireframe: () => useEditor.getState().wireframe,
+    bodyOpacity: () => useEditor.getState().bodyOpacity,
+    sectionHeight: () => useEditor.getState().sectionHeight,
     extrudeDistance: (featureId) => {
       const feature = useEditor.getState().project.features.find((item) => item.id === featureId);
       return feature?.type === "extrude" ? feature.distance : null;
+    },
+    pullableDistance: (featureId) => {
+      const feature = useEditor.getState().project.features.find((item) => item.id === featureId);
+      if (feature?.type === "extrude") return feature.distance;
+      if (feature?.type === "box") return feature.height;
+      return null;
     },
     onPullFace: (featureId, value, normal) => useEditor.getState().pullFace(featureId, value, normal),
     holeDraft: () => useEditor.getState().holeDraft,
@@ -97,23 +108,24 @@ export function Viewport() {
       const points: [number, number][] = [];
       for (const feature of state.project.features) {
         if (feature.type !== "sketch" || feature.plane !== state.plane) continue;
-        for (const entity of feature.entities) {
-          if (entity.kind === "line") {
-            points.push([entity.x1, entity.y1], [entity.x2, entity.y2], [(entity.x1 + entity.x2) / 2, (entity.y1 + entity.y2) / 2]);
-          } else if (entity.kind === "rectangle") {
-            const hx = entity.width / 2;
-            const hy = entity.height / 2;
-            points.push(
-              [entity.centerX, entity.centerY],
-              [entity.centerX - hx, entity.centerY - hy],
-              [entity.centerX + hx, entity.centerY - hy],
-              [entity.centerX + hx, entity.centerY + hy],
-              [entity.centerX - hx, entity.centerY + hy],
-            );
-          } else points.push([entity.cx, entity.cy]);
-        }
+        const geom = sketchEdgesFromEntities(feature.entities);
+        points.push(...geom.vertices, ...geom.mids);
       }
       return points;
+    },
+    sketchEdges: () => {
+      const state = useEditor.getState();
+      const vertices: [number, number][] = [];
+      const mids: [number, number][] = [];
+      const edges: [[number, number], [number, number]][] = [];
+      for (const feature of state.project.features) {
+        if (feature.type !== "sketch" || feature.plane !== state.plane) continue;
+        const geom = sketchEdgesFromEntities(feature.entities);
+        vertices.push(...geom.vertices);
+        mids.push(...geom.mids);
+        edges.push(...geom.edges);
+      }
+      return { vertices, mids, edges };
     },
   };
 
@@ -137,7 +149,15 @@ export function Viewport() {
 
   useEffect(() => {
     apiRef.current?.setBodies(model?.bodies ?? [], selection);
-  }, [model, selection, wireframe]);
+  }, [model, selection, wireframe, bodyOpacity, sectionHeight]);
+
+  useEffect(() => {
+    apiRef.current?.setSection(sectionHeight);
+  }, [sectionHeight]);
+
+  useEffect(() => {
+    apiRef.current?.setBodyOpacity(bodyOpacity);
+  }, [bodyOpacity]);
 
   useEffect(() => {
     apiRef.current?.setSketches(sketchPreview(project, selection));
@@ -211,6 +231,29 @@ export function Viewport() {
             }}
           />
           <ViewButton
+            testId="view-section"
+            label={sectionHeight != null ? "Seção off" : "Seção"}
+            title="Plano de seção em Z"
+            onClick={() => {
+              const editor = useEditor.getState();
+              if (editor.sectionHeight != null) {
+                editor.setSectionHeight(null);
+                return;
+              }
+              const mid = model?.bbox ? (model.bbox.min[2] + model.bbox.max[2]) / 2 : 5;
+              editor.setSectionHeight(Math.round(mid * 10) / 10);
+            }}
+          />
+          <ViewButton
+            testId="view-opacity"
+            label={bodyOpacity < 0.99 ? "Opaco" : "Transp."}
+            title="Transparência do sólido"
+            onClick={() => {
+              const editor = useEditor.getState();
+              editor.setBodyOpacity(editor.bodyOpacity < 0.99 ? 1 : 0.45);
+            }}
+          />
+          <ViewButton
             testId="open-reverse-viewport"
             label="Importar STL"
             title="Importar STL e gerar modelo editável"
@@ -224,7 +267,8 @@ export function Viewport() {
           />
         </div>
         <div className="rounded-xl border border-line bg-panel/95 px-2.5 py-1.5 text-[10px] uppercase tracking-[0.12em] text-muted shadow-float">
-          1 mm · <span className="text-ink">{plane}</span>
+          snap · <span className="text-ink">{plane}</span>
+          {sectionHeight != null ? <span className="ml-1 text-gold">Z={sectionHeight}</span> : null}
         </div>
       </div>
 

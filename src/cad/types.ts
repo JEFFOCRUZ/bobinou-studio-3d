@@ -277,6 +277,16 @@ export type MeshImportFeature = {
   scale?: number;
 };
 
+/** Imported STEP solid (B-Rep). Bytes stored as base64; rebuilt each regeneration. */
+export type StepImportFeature = {
+  type: "step-import";
+  id: string;
+  name: string;
+  data: string;
+  translation: Vec3;
+  rotation: Vec3;
+};
+
 export type Feature = (
   | SketchFeature
   | ExtrudeFeature
@@ -297,6 +307,7 @@ export type Feature = (
   | TextFeature
   | SliceFeature
   | MeshImportFeature
+  | StepImportFeature
 ) & { suppressed?: boolean };
 
 export type ProjectFile = {

@@ -54,13 +54,15 @@ export function decomposeMeshToPrimitives(
   const features = featuresFromFits(fits, name);
   const code = cadCodeFromFits(fits);
   const covered = fits.length;
-  const holeCount = fits.filter((f) => f.role === "subtract").length;
+  const holeCount = fits.filter((f) => f.role === "subtract" && f.kind === "cylinder").length;
+  const pocketCount = fits.filter((f) => f.role === "subtract" && f.kind === "box").length;
+  const bossCount = fits.filter((f) => f.role === "add" && f.kind !== "box").length;
   const addKinds = fits.filter((f) => f.role === "add").map((f) => f.kind);
   const summary =
     fits.length === 0
       ? "Nenhum primitivo confiável — tente Gerar editável simples."
-      : holeCount > 0 && addKinds.includes("box")
-        ? `Placa + ${holeCount} furo(s) · ${regions.length} regiões (estilo reverse paramétrico).`
+      : (holeCount > 0 || pocketCount > 0) && addKinds.includes("box")
+        ? `Placa + ${holeCount} furo(s)${pocketCount ? ` + ${pocketCount} cavidade(s)` : ""}${bossCount ? ` + ${bossCount} boss` : ""} · ${regions.length} regiões.`
         : `Fit: ${fits.length} primitivo(s) em ${regions.length} região(ões) — ${fits.map((f) => f.kind).join(", ")}.`;
 
   return {
@@ -163,18 +165,33 @@ function regionFromFaces(faces: Face[], ids: number[]): MeshRegion {
   return { points, faceNormals, faceAreas };
 }
 
-/** Cylinders much smaller than the dominant box become holes (subtract). */
+/** Smaller cylinders → holes; nested smaller boxes → pockets (subtract). */
 function assignSubtractRoles(fits: FitResult[]): void {
   const boxes = fits.filter((f) => f.kind === "box");
-  const boxSize = boxes[0]
-    ? Math.max(Number(boxes[0].params.width), Number(boxes[0].params.depth), Number(boxes[0].params.height))
+  const primary = boxes[0];
+  const boxSize = primary
+    ? Math.max(Number(primary.params.width), Number(primary.params.depth), Number(primary.params.height))
     : 0;
   for (const fit of fits) {
-    if (fit.kind !== "cylinder") continue;
-    const radius = Number(fit.params.radius);
-    if (boxSize > 0 && radius * 2 < boxSize * 0.55) {
+    if (fit.kind === "cylinder") {
+      const radius = Number(fit.params.radius);
+      if (boxSize > 0 && radius * 2 < boxSize * 0.55) {
+        fit.role = "subtract";
+        fit.summary = `Furo · Ø${(radius * 2).toFixed(1)} mm (subtract)`;
+      }
+      continue;
+    }
+    if (fit.kind !== "box" || fit === primary || !primary) continue;
+    const w = Number(fit.params.width);
+    const d = Number(fit.params.depth);
+    const h = Number(fit.params.height);
+    const pw = Number(primary.params.width);
+    const pd = Number(primary.params.depth);
+    const ph = Number(primary.params.height);
+    // Nested pocket: footprint clearly smaller and not taller than the plate.
+    if (w < pw * 0.75 && d < pd * 0.75 && h <= ph * 1.05) {
       fit.role = "subtract";
-      fit.summary = `Furo · Ø${(radius * 2).toFixed(1)} mm (subtract)`;
+      fit.summary = `Cavidade ${w.toFixed(0)}×${d.toFixed(0)}×${h.toFixed(0)} mm (pocket)`;
     }
   }
 }
@@ -184,10 +201,11 @@ export function featuresFromFits(fits: FitResult[], name: string): Feature[] {
   let baseId: string | null = null;
 
   const holes = fits.filter((f) => f.role === "subtract" && f.kind === "cylinder");
+  const pockets = fits.filter((f) => f.role === "subtract" && f.kind === "box");
   const box = fits.find((f) => f.kind === "box" && f.role === "add");
 
-  // Paramesh-style: plate as sketch → extrude → holes (editable feature tree).
-  if (box && holes.length > 0) {
+  // Paramesh-style: plate as sketch → extrude → holes / pockets / bosses.
+  if (box && (holes.length > 0 || pockets.length > 0)) {
     const width = round1(Number(box.params.width));
     const depth = round1(Number(box.params.depth));
     const height = round1(Number(box.params.height));
@@ -232,10 +250,13 @@ export function featuresFromFits(fits: FitResult[], name: string): Feature[] {
         targetId: extrudeId,
       });
     }
-    // Remaining add solids (extra bosses) after the plate.
+    for (const fit of pockets) {
+      appendPocketCut(features, fit, extrudeId, position[2], name);
+    }
+    // Remaining add solids (extra bosses) fused onto the plate.
     for (const fit of fits) {
       if (fit === box || fit.role === "subtract") continue;
-      appendPrimitive(features, fit, name, baseId);
+      appendBoss(features, fit, name, extrudeId);
     }
     return features;
   }
@@ -327,6 +348,57 @@ function appendPrimitive(features: Feature[], fit: FitResult, name: string, base
     return id;
   }
   return null;
+}
+
+/** Rectangular pocket as sketch → extrude cut into the plate. */
+function appendPocketCut(features: Feature[], fit: FitResult, targetId: string, plateZ: number, name: string): void {
+  const width = round1(Number(fit.params.width));
+  const depth = round1(Number(fit.params.depth));
+  const height = round1(Number(fit.params.height));
+  const position = (fit.params.position as Vec3).map(round1) as Vec3;
+  const sketchId = uid();
+  features.push({
+    type: "sketch",
+    id: sketchId,
+    name: `${name} · cavidade`,
+    plane: "XY",
+    origin: [0, 0, Math.max(plateZ, position[2])],
+    entities: [
+      {
+        kind: "rectangle",
+        id: uid(),
+        centerX: position[0],
+        centerY: position[1],
+        width,
+        height: depth,
+      },
+    ],
+    constraints: [],
+  });
+  features.push({
+    type: "extrude",
+    id: uid(),
+    name: `Cavidade ${width}×${depth}`,
+    sketchId,
+    distance: Math.max(0.5, height),
+    direction: 1,
+    operation: "cut",
+    targetId,
+  });
+}
+
+/** Boss fused onto the plate (boolean add). */
+function appendBoss(features: Feature[], fit: FitResult, name: string, baseId: string): void {
+  const toolId = appendPrimitive(features, fit, name, baseId);
+  if (!toolId) return;
+  features.push({
+    type: "boolean",
+    id: uid(),
+    name: "Boss",
+    operation: "fuse",
+    targetId: baseId,
+    toolId,
+  });
 }
 
 function cadCodeFromFits(fits: FitResult[]): string {

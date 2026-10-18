@@ -19,9 +19,11 @@ import { Button } from "./ui/button";
 export function TopBar({
   onExportStl,
   onExportStep,
+  onExport3mf,
 }: {
   onExportStl: () => void;
   onExportStep: () => void;
+  onExport3mf: () => void;
 }) {
   const name = useEditor((state) => state.project.name);
   const dirty = useEditor((state) => state.dirty);
@@ -42,9 +44,11 @@ export function TopBar({
   const busy = useEditor((state) => state.kernel.busy);
   const openProject = useEditor((state) => state.openProject);
   const importMeshFile = useEditor((state) => state.importMeshFile);
+  const importStepFile = useEditor((state) => state.importStepFile);
   const flash = useEditor((state) => state.flash);
   const fileRef = useRef<HTMLInputElement>(null);
   const objRef = useRef<HTMLInputElement>(null);
+  const stepRef = useRef<HTMLInputElement>(null);
 
   return (
     <header className="relative z-30 flex h-11 shrink-0 items-center gap-1 border-b border-line bg-panel px-2.5">
@@ -104,6 +108,10 @@ export function TopBar({
             <Upload className="size-4" />
             <span className="hidden xl:inline">Malha</span>
           </Button>
+          <Button size="sm" variant="ghost" data-testid="import-step" title="Importar STEP B-Rep" onClick={() => stepRef.current?.click()}>
+            <Upload className="size-4" />
+            <span className="hidden xl:inline">STEP</span>
+          </Button>
           <input
             ref={fileRef}
             data-testid="project-file"
@@ -140,6 +148,19 @@ export function TopBar({
               void file.arrayBuffer().then((buffer) => importMeshFile(buffer, file.name));
             }}
           />
+          <input
+            ref={stepRef}
+            data-testid="step-file"
+            type="file"
+            accept=".step,.stp,model/step,application/STEP"
+            className="hidden"
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              event.target.value = "";
+              if (!file) return;
+              void file.arrayBuffer().then((buffer) => importStepFile(buffer, file.name));
+            }}
+          />
           <Button size="sm" variant="ghost" data-testid="close-project" title="Fechar projeto" onClick={() => guardUnsaved(closeProject)}>
             Fechar
           </Button>
@@ -154,6 +175,9 @@ export function TopBar({
           </Button>
           <Button size="sm" variant="line" data-testid="export-step" className="hidden lg:inline-flex" disabled={busy} title="Exportar STEP" onClick={onExportStep}>
             STEP
+          </Button>
+          <Button size="sm" variant="line" data-testid="export-3mf" className="hidden lg:inline-flex" disabled={busy} title="Exportar 3MF" onClick={onExport3mf}>
+            3MF
           </Button>
           <Button size="sm" variant="gold" data-testid="export-stl" disabled={busy} title="Exportar STL" onClick={onExportStl}>
             <Share2 className="size-4" />
