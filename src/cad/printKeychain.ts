@@ -42,57 +42,74 @@ export const PRINT_KEYCHAIN_DEFAULTS: PrintKeychainParams = {
 
 export type PrintStarterId =
   | "name-keychain"
+  | "name-keychain-engrave"
   | "plate-hole"
   | "blank-keychain"
   | "nameplate"
   | "badge"
   | "frame"
-  | "sign";
+  | "sign"
+  | "cup";
 
 export type PrintStarter = {
   id: PrintStarterId;
   name: string;
   blurb: string;
+  /** Group for catalog layout. */
+  group: "chaveiros" | "placas" | "casa";
   /** Suggested one-click defaults for the customizer or template. */
   kind: "keychain-custom" | "template";
   templateId?: "plate" | "keychain" | "nameplate" | "sign" | "frame" | "cup";
   params?: Partial<PrintKeychainParams>;
 };
 
-/** Catalog shown in Importar — ready modules for 3D-print workflows. */
+/** Ready print modules — one click → parametric solid on the table. */
 export const PRINT_STARTERS: PrintStarter[] = [
   {
     id: "name-keychain",
-    name: "Chaveiro com nome",
-    blurb: "Texto + placa + furo. 3MF em 2 peças para AMS.",
+    name: "Chaveiro 2 cores",
+    blurb: "Nome em relevo · 3MF AMS",
+    group: "chaveiros",
     kind: "keychain-custom",
-    params: { text: "NOME", dualColor: true, style: "raised" },
+    params: { text: "NOME", dualColor: true, style: "raised", hole: 4.5 },
+  },
+  {
+    id: "name-keychain-engrave",
+    name: "Chaveiro gravado",
+    blurb: "Nome entalhado · uma cor",
+    group: "chaveiros",
+    kind: "keychain-custom",
+    params: { text: "NOME", dualColor: false, style: "engraved", hole: 4.5 },
   },
   {
     id: "blank-keychain",
     name: "Chaveiro liso",
-    blurb: "Plaqueta com furo — grave o texto depois.",
+    blurb: "Plaqueta + furo argola",
+    group: "chaveiros",
     kind: "template",
     templateId: "keychain",
   },
   {
     id: "plate-hole",
     name: "Placa + furo",
-    blurb: "Chapa retangular clássica para teste de impressão.",
+    blurb: "60×40×5 · teste de impressão",
+    group: "placas",
     kind: "template",
     templateId: "plate",
   },
   {
     id: "nameplate",
     name: "Plaqueta relevo",
-    blurb: "Base + texto em relevo (uma cor).",
+    blurb: "Base + texto (1 cor)",
+    group: "placas",
     kind: "template",
     templateId: "nameplate",
   },
   {
     id: "badge",
     name: "Crachá / tag",
-    blurb: "Placa mais alta com texto — crachá de mesa.",
+    blurb: "Sem furo · mesa / visita",
+    group: "placas",
     kind: "keychain-custom",
     params: {
       text: "VISITA",
@@ -108,17 +125,33 @@ export const PRINT_STARTERS: PrintStarter[] = [
   {
     id: "sign",
     name: "Letreiro",
-    blurb: "Palavra em relevo para mesa ou prateleira.",
+    blurb: "Palavra em relevo",
+    group: "casa",
     kind: "template",
     templateId: "sign",
   },
   {
     id: "frame",
     name: "Moldura",
-    blurb: "Quadro com vão interno.",
+    blurb: "Quadro com vão",
+    group: "casa",
     kind: "template",
     templateId: "frame",
   },
+  {
+    id: "cup",
+    name: "Vaso / cuba",
+    blurb: "Casca aberta · cachepô",
+    group: "casa",
+    kind: "template",
+    templateId: "cup",
+  },
+];
+
+export const PRINT_GROUPS: { id: PrintStarter["group"]; label: string }[] = [
+  { id: "chaveiros", label: "Chaveiros" },
+  { id: "placas", label: "Placas & tags" },
+  { id: "casa", label: "Casa & decor" },
 ];
 
 export async function buildPrintKeychain(

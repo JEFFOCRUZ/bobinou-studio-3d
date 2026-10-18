@@ -1,14 +1,14 @@
-import { Box, FileUp, History } from "lucide-react";
+import { Box, History, Printer } from "lucide-react";
 import { cn } from "../lib/cn";
 import { useEditor } from "../store/editor";
 import { Inspector } from "./Inspector";
 import { ObjectTree } from "./ObjectTree";
 import { ReverseWorkbench } from "./ReverseWorkbench";
 
-/** FluidCAD-style right dock: timeline / import / bodies — properties stay under timeline. */
+/** FluidCAD-style right dock: timeline / print modules / bodies. */
 const TABS = [
   { id: "timeline" as const, label: "História", icon: History },
-  { id: "import" as const, label: "Importar", icon: FileUp },
+  { id: "import" as const, label: "Impressão", icon: Printer },
   { id: "properties" as const, label: "Sólido", icon: Box },
 ];
 

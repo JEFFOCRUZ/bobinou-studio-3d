@@ -1,4 +1,4 @@
-import { FileUp, LoaderCircle, Shapes, Sparkles } from "lucide-react";
+import { ChevronDown, FileUp, LoaderCircle, Printer, Shapes } from "lucide-react";
 import { useRef, useState, type DragEvent } from "react";
 import { decomposeMeshToPrimitives, type DecomposeReport } from "../cad/fit/meshDecompose";
 import { analyzeMeshForReverse, type ReverseAnalysis } from "../cad/reverseEngineer";
@@ -28,6 +28,7 @@ export function ReverseWorkbench({ compact = false }: { compact?: boolean }) {
   const [busy, setBusy] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [showPaste, setShowPaste] = useState(false);
+  const [scanOpen, setScanOpen] = useState(false);
 
   const selectedMesh =
     selection &&
@@ -152,11 +153,11 @@ export function ReverseWorkbench({ compact = false }: { compact?: boolean }) {
     <section className="flex h-full min-h-0 flex-col" data-testid="reverse-workbench">
       <div className="border-b border-line/80 px-3 py-2.5">
         <div className="flex items-center gap-2">
-          <Sparkles className="size-3.5 text-gold" />
-          <h2 className="text-[13px] font-semibold text-ink">Impressão & importar</h2>
+          <Printer className="size-3.5 text-gold" />
+          <h2 className="text-[13px] font-semibold text-ink">Módulos de impressão</h2>
         </div>
         <p className="mt-0.5 text-[11px] leading-relaxed text-muted">
-          Customizer de chaveiro, modelos prontos, ou STL → sólido editável.
+          Peças prontas para a mesa. Personalize o nome ou importe um STL.
         </p>
       </div>
 
@@ -165,163 +166,172 @@ export function ReverseWorkbench({ compact = false }: { compact?: boolean }) {
           <PrintCustomizer />
         </div>
 
-        <div className="my-3 border-t border-line/80" />
-
-        <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">Scan / STL</p>
-        <div
-          data-testid="workbench-dropzone"
-          onDragOver={(event) => {
-            event.preventDefault();
-            setDragging(true);
-          }}
-          onDragLeave={() => setDragging(false)}
-          onDrop={onDrop}
-          className={cn(
-            "flex flex-col items-center justify-center gap-2 rounded-2xl border border-dashed px-3 py-4 text-center transition-colors",
-            dragging ? "border-gold bg-gold/10" : "border-line bg-elevated/70",
-          )}
-        >
-          <FileUp className={cn("size-5", dragging ? "text-gold" : "text-muted")} />
-          <p className="text-xs font-medium text-ink">Solte o STL aqui</p>
-          <p className="text-[11px] text-muted">fit de primitivos / CadQuery</p>
-          <Button
-            type="button"
-            size="sm"
-            variant="line"
-            className="mt-1"
-            data-testid="workbench-pick-stl"
-            disabled={busy}
-            onClick={() => fileRef.current?.click()}
-          >
-            {busy ? (
-              <>
-                <LoaderCircle className="size-3.5 animate-spin" />
-                Analisando…
-              </>
-            ) : (
-              <>
-                <FileUp className="size-3.5" />
-                Escolher STL
-              </>
-            )}
-          </Button>
-          <input
-            ref={fileRef}
-            type="file"
-            accept=".stl,model/stl"
-            className="hidden"
-            data-testid="workbench-stl-file"
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              event.target.value = "";
-              if (file) onFile(file);
-            }}
-          />
-        </div>
-
-        {error ? <p className="mt-2 text-xs text-danger">{error}</p> : null}
-
-        {analysis && pending ? (
-          <div className="mt-3 rounded-2xl border border-line bg-white/90 p-3" data-testid="workbench-analysis">
-            <p className="text-sm font-semibold text-ink">{fitReport?.summary || analysis.summary}</p>
-            <p className="mt-1 text-[11px] text-muted">
-              {labelStrategy(analysis.strategy)} · {analysis.cad?.pointCount ?? "—"} pts · malha{" "}
-              {analysis.meshVolume.toFixed(0)} mm³
-            </p>
-            {fitReport && fitReport.fits.length > 0 ? (
-              <ul className="mt-2 flex flex-col gap-1" data-testid="workbench-fit-list">
-                {fitReport.fits.map((fit, index) => (
-                  <li key={`${fit.kind}-${index}`} className="rounded-lg bg-elevated/80 px-2 py-1 text-[11px] text-ink">
-                    <span className={fit.role === "subtract" ? "text-danger" : "text-gold"}>
-                      {fit.role === "subtract" ? "−" : "+"}
-                    </span>{" "}
-                    {fit.summary}
-                    <span className="text-muted"> · RMS {(fit.rms * 1000).toFixed(1)} µm</span>
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-            {codeDraft ? (
-              <label className="mt-2 block">
-                <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-gold">Código CAD</span>
-                <textarea
-                  data-testid="workbench-cad-code"
-                  value={codeDraft}
-                  onChange={(event) => setCodeDraft(event.target.value)}
-                  rows={6}
-                  spellCheck={false}
-                  className="mt-1 w-full resize-y rounded-xl border border-line bg-elevated/80 p-2 font-mono text-[10px] leading-relaxed text-ink outline-none focus:border-gold"
-                />
-              </label>
-            ) : null}
-            <div className="mt-3 flex flex-wrap gap-2">
-              <Button type="button" size="sm" variant="gold" data-testid="workbench-fit" onClick={applyFit}>
-                <Shapes className="size-3.5" />
-                Fit primitivos
-              </Button>
-              <Button type="button" size="sm" variant="line" data-testid="workbench-apply" onClick={applyStl}>
-                Gerar simples
-              </Button>
-              {codeDraft.trim() ? (
-                <Button type="button" size="sm" variant="line" data-testid="workbench-apply-code" onClick={applyCode}>
-                  Importar tudo
-                </Button>
-              ) : null}
-              <Button type="button" size="sm" variant="line" onClick={reset}>
-                Limpar
-              </Button>
-            </div>
-          </div>
-        ) : null}
-
-        <div className="mt-3">
+        <div className="mt-3 rounded-xl border border-line bg-elevated/50">
           <button
             type="button"
-            className="text-[11px] font-medium text-gold hover:text-gold-dim"
-            data-testid="workbench-toggle-paste"
-            onClick={() => setShowPaste((value) => !value)}
+            data-testid="workbench-scan-toggle"
+            className="flex w-full items-center justify-between gap-2 px-2.5 py-2 text-left"
+            onClick={() => setScanOpen((open) => !open)}
           >
-            {showPaste ? "Ocultar colar código" : "Colar código CadQuery"}
+            <span className="flex items-center gap-1.5 text-[12px] font-medium text-ink">
+              <FileUp className="size-3.5 text-muted" />
+              Importar scan / STL
+            </span>
+            <ChevronDown className={cn("size-3.5 text-muted transition-transform", scanOpen && "rotate-180")} />
           </button>
-          {showPaste ? (
-            <div className="mt-2 rounded-2xl border border-line bg-white/90 p-3">
-              <textarea
-                data-testid="workbench-paste-code"
-                value={codeDraft}
-                onChange={(event) => setCodeDraft(event.target.value)}
-                rows={5}
-                placeholder={'import cadquery as cq\nr = cq.Workplane("XY").box(60, 40, 5)'}
-                spellCheck={false}
-                className="w-full resize-y rounded-xl border border-line bg-elevated/80 p-2 font-mono text-[10px] leading-relaxed text-ink outline-none focus:border-gold"
-              />
-              <Button type="button" size="sm" variant="gold" className="mt-2" data-testid="workbench-paste-apply" onClick={applyCode}>
-                Importar tudo do código
-              </Button>
+
+          {scanOpen || analysis || selectedMesh ? (
+            <div className="border-t border-line/80 px-2.5 pb-2.5 pt-2">
+              <div
+                data-testid="workbench-dropzone"
+                onDragOver={(event) => {
+                  event.preventDefault();
+                  setDragging(true);
+                }}
+                onDragLeave={() => setDragging(false)}
+                onDrop={onDrop}
+                className={cn(
+                  "flex flex-col items-center justify-center gap-2 rounded-2xl border border-dashed px-3 py-4 text-center transition-colors",
+                  dragging ? "border-gold bg-gold/10" : "border-line bg-white/80",
+                )}
+              >
+                <FileUp className={cn("size-5", dragging ? "text-gold" : "text-muted")} />
+                <p className="text-xs font-medium text-ink">Solte o STL aqui</p>
+                <p className="text-[11px] text-muted">fit de primitivos / CadQuery</p>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="line"
+                  className="mt-1"
+                  data-testid="workbench-pick-stl"
+                  disabled={busy}
+                  onClick={() => fileRef.current?.click()}
+                >
+                  {busy ? (
+                    <>
+                      <LoaderCircle className="size-3.5 animate-spin" />
+                      Analisando…
+                    </>
+                  ) : (
+                    <>
+                      <FileUp className="size-3.5" />
+                      Escolher STL
+                    </>
+                  )}
+                </Button>
+                <input
+                  ref={fileRef}
+                  type="file"
+                  accept=".stl,model/stl"
+                  className="hidden"
+                  data-testid="workbench-stl-file"
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    event.target.value = "";
+                    if (file) onFile(file);
+                  }}
+                />
+              </div>
+
+              {error ? <p className="mt-2 text-xs text-danger">{error}</p> : null}
+
+              {analysis && pending ? (
+                <div className="mt-3 rounded-2xl border border-line bg-white/90 p-3" data-testid="workbench-analysis">
+                  <p className="text-sm font-semibold text-ink">{fitReport?.summary || analysis.summary}</p>
+                  <p className="mt-1 text-[11px] text-muted">
+                    {labelStrategy(analysis.strategy)} · {analysis.cad?.pointCount ?? "—"} pts · malha{" "}
+                    {analysis.meshVolume.toFixed(0)} mm³
+                  </p>
+                  {fitReport && fitReport.fits.length > 0 ? (
+                    <ul className="mt-2 flex flex-col gap-1" data-testid="workbench-fit-list">
+                      {fitReport.fits.map((fit, index) => (
+                        <li key={`${fit.kind}-${index}`} className="rounded-lg bg-elevated/80 px-2 py-1 text-[11px] text-ink">
+                          <span className={fit.role === "subtract" ? "text-danger" : "text-gold"}>
+                            {fit.role === "subtract" ? "−" : "+"}
+                          </span>{" "}
+                          {fit.summary}
+                          <span className="text-muted"> · RMS {(fit.rms * 1000).toFixed(1)} µm</span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                  {codeDraft ? (
+                    <label className="mt-2 block">
+                      <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-gold">Código CAD</span>
+                      <textarea
+                        data-testid="workbench-cad-code"
+                        value={codeDraft}
+                        onChange={(event) => setCodeDraft(event.target.value)}
+                        rows={6}
+                        spellCheck={false}
+                        className="mt-1 w-full resize-y rounded-xl border border-line bg-elevated/80 p-2 font-mono text-[10px] leading-relaxed text-ink outline-none focus:border-gold"
+                      />
+                    </label>
+                  ) : null}
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <Button type="button" size="sm" variant="gold" data-testid="workbench-fit" onClick={applyFit}>
+                      <Shapes className="size-3.5" />
+                      Fit primitivos
+                    </Button>
+                    <Button type="button" size="sm" variant="line" data-testid="workbench-apply" onClick={applyStl}>
+                      Gerar simples
+                    </Button>
+                    {codeDraft.trim() ? (
+                      <Button type="button" size="sm" variant="line" data-testid="workbench-apply-code" onClick={applyCode}>
+                        Importar tudo
+                      </Button>
+                    ) : null}
+                    <Button type="button" size="sm" variant="line" onClick={reset}>
+                      Limpar
+                    </Button>
+                  </div>
+                </div>
+              ) : null}
+
+              <div className="mt-3">
+                <button
+                  type="button"
+                  className="text-[11px] font-medium text-gold hover:text-gold-dim"
+                  data-testid="workbench-toggle-paste"
+                  onClick={() => setShowPaste((value) => !value)}
+                >
+                  {showPaste ? "Ocultar colar código" : "Colar código CadQuery"}
+                </button>
+                {showPaste ? (
+                  <div className="mt-2 rounded-2xl border border-line bg-white/90 p-3">
+                    <textarea
+                      data-testid="workbench-paste-code"
+                      value={codeDraft}
+                      onChange={(event) => setCodeDraft(event.target.value)}
+                      rows={5}
+                      placeholder={'import cadquery as cq\nr = cq.Workplane("XY").box(60, 40, 5)'}
+                      spellCheck={false}
+                      className="w-full resize-y rounded-xl border border-line bg-elevated/80 p-2 font-mono text-[10px] leading-relaxed text-ink outline-none focus:border-gold"
+                    />
+                    <Button type="button" size="sm" variant="gold" className="mt-2" data-testid="workbench-paste-apply" onClick={applyCode}>
+                      Importar tudo do código
+                    </Button>
+                  </div>
+                ) : null}
+              </div>
+
+              {selectedMesh ? (
+                <div className="mt-3 rounded-2xl border border-line bg-white/90 p-3">
+                  <p className="text-xs text-muted">Malha selecionada: {selectedMesh.name}</p>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="line"
+                    className="mt-2"
+                    data-testid="workbench-from-mesh"
+                    onClick={() => reverseSelectedMesh(selectedMesh.id)}
+                  >
+                    Converter em editável
+                  </Button>
+                </div>
+              ) : null}
             </div>
           ) : null}
-        </div>
-
-        {selectedMesh ? (
-          <div className="mt-3 rounded-2xl border border-line bg-white/90 p-3">
-            <p className="text-xs text-muted">Malha selecionada: {selectedMesh.name}</p>
-            <Button
-              type="button"
-              size="sm"
-              variant="line"
-              className="mt-2"
-              data-testid="workbench-from-mesh"
-              onClick={() => reverseSelectedMesh(selectedMesh.id)}
-            >
-              Converter em editável
-            </Button>
-          </div>
-        ) : null}
-
-        <div className="mt-4 rounded-xl border border-line bg-elevated/60 px-3 py-2.5">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-gold">BOBINOU STUDIO CAD</p>
-          <p className="mt-1 text-[11px] leading-relaxed text-muted">
-            Gere o chaveiro, exporte STL ou 3MF. Ou importe um STL e converta em sólido editável na História.
-          </p>
         </div>
       </div>
     </section>
