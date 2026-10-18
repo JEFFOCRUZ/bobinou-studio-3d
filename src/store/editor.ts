@@ -3,7 +3,8 @@ import { lateralPatch, pushBoxFace } from "../cad/faceEdit";
 import { uid } from "../cad/id";
 import { createProject } from "../cad/project";
 import { latestPullSketch } from "../cad/sketch";
-import { buildPrintKeychain, type PrintKeychainParams } from "../cad/printKeychain";
+import { buildPrintKeychain, buildPrintKeychainBatch, type PrintKeychainParams } from "../cad/printKeychain";
+import { buildQrTag, type QrTagParams } from "../cad/qrTag";
 import { buildTemplate, type TemplateId, type TemplateParams } from "../cad/templates";
 import { parseObj } from "../cad/objImport";
 import { parse3mf } from "../cad/threeMfImport";
@@ -134,6 +135,8 @@ type EditorState = {
   pullExtrude: (distance: number) => void;
   applyTemplate: (kind: TemplateId, params?: TemplateParams & { replace?: boolean }) => Promise<void>;
   applyPrintKeychain: (params?: Partial<PrintKeychainParams> & { replace?: boolean }) => Promise<void>;
+  applyPrintBatch: (names: string[], params?: Partial<PrintKeychainParams> & { replace?: boolean }) => Promise<void>;
+  applyQrTag: (params?: Partial<QrTagParams> & { replace?: boolean }) => Promise<void>;
   pullFace: (featureId: string, distance: number, normal?: Vec3) => void;
   toggleSuppressed: (featureId: string) => void;
   deleteProject: (id: string) => void;
@@ -990,27 +993,27 @@ export const useEditor = create<EditorState>((set, get) => ({
     try {
       const { replace, ...rest } = params ?? {};
       const built = await buildPrintKeychain(rest);
-      const empty = get().project.features.length === 0;
-      const useReplace = Boolean(replace) || empty;
-      get().commit((project) => ({
-        ...project,
-        name: useReplace ? built.name : project.name,
-        updatedAt: new Date().toISOString(),
-        features: useReplace ? built.features : [...project.features, ...built.features],
-      }));
-      set({
-        tool: "select",
-        selection: {
-          kind: "feature",
-          featureId: built.features.find((f) => f.type === "extrude")?.id ?? built.features[0].id,
-        },
-        modelsOpen: false,
-        panelOpen: true,
-        sideTab: "timeline",
-      });
-      get().flash(built.summary, "ok");
+      applyPrintBuilt(get, set, built, Boolean(replace));
     } catch (error) {
       get().flash(error instanceof Error ? error.message : "Não foi possível gerar o chaveiro.", "error");
+    }
+  },
+  applyPrintBatch: async (names, params) => {
+    try {
+      const { replace, ...rest } = params ?? {};
+      const built = await buildPrintKeychainBatch(names, rest);
+      applyPrintBuilt(get, set, built, Boolean(replace));
+    } catch (error) {
+      get().flash(error instanceof Error ? error.message : "Não foi possível gerar o lote.", "error");
+    }
+  },
+  applyQrTag: async (params) => {
+    try {
+      const { replace, ...rest } = params ?? {};
+      const built = await buildQrTag(rest);
+      applyPrintBuilt(get, set, built, Boolean(replace));
+    } catch (error) {
+      get().flash(error instanceof Error ? error.message : "Não foi possível gerar o QR.", "error");
     }
   },
   deleteProject: (id) => {
@@ -1020,6 +1023,39 @@ export const useEditor = create<EditorState>((set, get) => ({
   ask: (title, run) => set({ confirm: { title, run } }),
   clearConfirm: () => set({ confirm: null }),
 }));
+
+function applyPrintBuilt(
+  get: () => {
+    project: ProjectFile;
+    commit: (fn: (project: ProjectFile) => ProjectFile) => void;
+    flash: (message: string, tone?: "info" | "ok" | "error") => void;
+  },
+  set: (partial: Record<string, unknown>) => void,
+  built: { name: string; features: Feature[]; summary: string },
+  replace: boolean,
+): void {
+  const empty = get().project.features.length === 0;
+  const useReplace = replace || empty;
+  get().commit((project) => ({
+    ...project,
+    name: useReplace ? built.name : project.name,
+    updatedAt: new Date().toISOString(),
+    features: useReplace ? built.features : [...project.features, ...built.features],
+  }));
+  set({
+    tool: "select",
+    selection: {
+      kind: "feature",
+      featureId:
+        built.features.find((f) => f.type === "extrude" || f.type === "text" || f.type === "box")?.id ??
+        built.features[0].id,
+    },
+    modelsOpen: false,
+    panelOpen: true,
+    sideTab: "timeline",
+  });
+  get().flash(built.summary, "ok");
+}
 
 export function guardUnsaved(run: () => void): void {
   const { dirty, ask } = useEditor.getState();

@@ -1,8 +1,9 @@
 /**
  * Print-oriented name keychain builder (Tulzoo / Open Keychain / Exodaz ideas).
- * Parametric feature tree → B-Rep; optional dual-body split for AMS/MMU 3MF.
+ * Plate + text, floating stroke envelope, batch layout, dual-body AMS split.
  */
 import { uid } from "./id";
+import { offsetLoops, strokeEnvelope, type StrokeJoin } from "./strokeOffset";
 import { loadCadFont, textProfiles, type CadFont } from "./textOutline";
 import type { Feature } from "./types";
 
@@ -12,20 +13,21 @@ export type HoleSide = "left" | "right";
 export type PrintKeychainParams = {
   text: string;
   textSize: number;
-  /** Base plate thickness (mm). */
   thickness: number;
-  /** Letter relief / engraving depth (mm). */
   letterDepth: number;
-  /** Padding around glyph bbox (mm). */
   margin: number;
   hole: number;
   holeSide: HoleSide;
   style: LetterStyle;
-  /**
-   * When true and style is raised, append a slice so 3MF exports base + letters
-   * as two objects (multi-color AMS / pause-and-swap).
-   */
   dualColor: boolean;
+  /** No rectangular plate — body follows letter stroke (Exodaz floating). */
+  floating: boolean;
+  /** Stroke width around glyphs (mm). Used for floating envelope and optional letter thicken. */
+  stroke: number;
+  strokeJoin: StrokeJoin;
+  /** XY offset when placing in a batch. */
+  offsetX?: number;
+  offsetY?: number;
 };
 
 export const PRINT_KEYCHAIN_DEFAULTS: PrintKeychainParams = {
@@ -38,32 +40,34 @@ export const PRINT_KEYCHAIN_DEFAULTS: PrintKeychainParams = {
   holeSide: "left",
   style: "raised",
   dualColor: true,
+  floating: false,
+  stroke: 2.2,
+  strokeJoin: "round",
 };
 
 export type PrintStarterId =
   | "name-keychain"
   | "name-keychain-engrave"
+  | "floating-keychain"
   | "plate-hole"
   | "blank-keychain"
   | "nameplate"
   | "badge"
   | "frame"
   | "sign"
-  | "cup";
+  | "cup"
+  | "qr-tag";
 
 export type PrintStarter = {
   id: PrintStarterId;
   name: string;
   blurb: string;
-  /** Group for catalog layout. */
-  group: "chaveiros" | "placas" | "casa";
-  /** Suggested one-click defaults for the customizer or template. */
-  kind: "keychain-custom" | "template";
+  group: "chaveiros" | "placas" | "casa" | "util";
+  kind: "keychain-custom" | "template" | "qr";
   templateId?: "plate" | "keychain" | "nameplate" | "sign" | "frame" | "cup";
   params?: Partial<PrintKeychainParams>;
 };
 
-/** Ready print modules — one click → parametric solid on the table. */
 export const PRINT_STARTERS: PrintStarter[] = [
   {
     id: "name-keychain",
@@ -71,7 +75,7 @@ export const PRINT_STARTERS: PrintStarter[] = [
     blurb: "Nome em relevo · 3MF AMS",
     group: "chaveiros",
     kind: "keychain-custom",
-    params: { text: "NOME", dualColor: true, style: "raised", hole: 4.5 },
+    params: { text: "NOME", dualColor: true, style: "raised", hole: 4.5, floating: false },
   },
   {
     id: "name-keychain-engrave",
@@ -79,7 +83,15 @@ export const PRINT_STARTERS: PrintStarter[] = [
     blurb: "Nome entalhado · uma cor",
     group: "chaveiros",
     kind: "keychain-custom",
-    params: { text: "NOME", dualColor: false, style: "engraved", hole: 4.5 },
+    params: { text: "NOME", dualColor: false, style: "engraved", hole: 4.5, floating: false },
+  },
+  {
+    id: "floating-keychain",
+    name: "Texto flutuante",
+    blurb: "Stroke une as letras · sem placa",
+    group: "chaveiros",
+    kind: "keychain-custom",
+    params: { text: "NOME", floating: true, stroke: 2.4, dualColor: false, style: "raised", hole: 4.5 },
   },
   {
     id: "blank-keychain",
@@ -120,7 +132,15 @@ export const PRINT_STARTERS: PrintStarter[] = [
       hole: 0,
       style: "raised",
       dualColor: false,
+      floating: false,
     },
+  },
+  {
+    id: "qr-tag",
+    name: "Tag QR",
+    blurb: "Link/texto · 2 cores AMS",
+    group: "util",
+    kind: "qr",
   },
   {
     id: "sign",
@@ -151,6 +171,7 @@ export const PRINT_STARTERS: PrintStarter[] = [
 export const PRINT_GROUPS: { id: PrintStarter["group"]; label: string }[] = [
   { id: "chaveiros", label: "Chaveiros" },
   { id: "placas", label: "Placas & tags" },
+  { id: "util", label: "Utilitários" },
   { id: "casa", label: "Casa & decor" },
 ];
 
@@ -161,7 +182,31 @@ export async function buildPrintKeychain(
   return buildPrintKeychainWithFont({ ...PRINT_KEYCHAIN_DEFAULTS, ...params }, font);
 }
 
-/** Sync builder for tests that already have a CadFont. */
+/** Batch: one name per line → pieces laid out on X. */
+export async function buildPrintKeychainBatch(
+  names: string[],
+  params: Partial<PrintKeychainParams> = {},
+): Promise<{ name: string; features: Feature[]; summary: string }> {
+  const font = await loadCadFont();
+  const clean = names.map((n) => n.trim()).filter(Boolean).slice(0, 24);
+  if (clean.length === 0) throw new Error("Cole pelo menos um nome (um por linha).");
+  const all: Feature[] = [];
+  let cursorX = 0;
+  const gap = 8;
+  for (const text of clean) {
+    const built = buildPrintKeychainWithFont({ ...PRINT_KEYCHAIN_DEFAULTS, ...params, text, offsetX: cursorX, offsetY: 0 }, font);
+    all.push(...built.features);
+    // Advance roughly by text length estimate
+    const advance = Math.max(40, text.length * (params.textSize ?? 12) * 0.7 + 20);
+    cursorX += advance + gap;
+  }
+  return {
+    name: `Lote ${clean.length} chaveiros`,
+    features: all,
+    summary: `Lote de ${clean.length} chaveiro(s) alinhados na mesa (${cursorX.toFixed(0)} mm de vão).`,
+  };
+}
+
 export function buildPrintKeychainWithFont(
   params: PrintKeychainParams,
   font: CadFont,
@@ -172,9 +217,23 @@ export function buildPrintKeychainWithFont(
   const letterDepth = clamp(params.letterDepth, 0.4, Math.min(4, thickness - 0.4));
   const margin = clamp(params.margin, 1.5, 20);
   const hole = Math.max(0, params.hole);
-  const profiles = textProfiles(font, text, textSize, [0, 0]);
+  const ox = params.offsetX ?? 0;
+  const oy = params.offsetY ?? 0;
+  const stroke = Math.max(0, params.stroke);
+  let profiles = textProfiles(font, text, textSize, [ox, oy]);
   if (profiles.outers.length === 0) {
     throw new Error("Esse texto não gerou contorno. Tente outra palavra.");
+  }
+
+  if (params.floating) {
+    return buildFloating(params, profiles.outers, text, thickness, hole, ox, oy, stroke);
+  }
+
+  if (stroke > 0.15 && params.style === "raised") {
+    profiles = {
+      outers: offsetLoops(profiles.outers, stroke / 2, params.strokeJoin),
+      holes: profiles.holes,
+    };
   }
 
   const bbox = loopsBBox(profiles.outers);
@@ -182,34 +241,25 @@ export function buildPrintKeychainWithFont(
   const height = Math.max(bbox.maxY - bbox.minY + margin * 2, 12);
   const cx = (bbox.minX + bbox.maxX) / 2;
   const cy = (bbox.minY + bbox.maxY) / 2;
-
-  // Shift plate so text stays centered; hole sits on the chosen side.
   const holeInset = hole > 0 ? hole / 2 + Math.min(margin, 3.5) : 0;
-  const plateCx = cx;
-  const plateCy = cy;
   const holeX =
-    hole > 0
-      ? params.holeSide === "left"
-        ? plateCx - width / 2 + holeInset
-        : plateCx + width / 2 - holeInset
-      : 0;
+    hole > 0 ? (params.holeSide === "left" ? cx - width / 2 + holeInset : cx + width / 2 - holeInset) : 0;
 
   const sketchId = uid();
   const bodyId = uid();
-  const textId = uid();
   const features: Feature[] = [
     {
       type: "sketch",
       id: sketchId,
-      name: "Base do chaveiro",
+      name: `Base ${text}`,
       plane: "XY",
       origin: [0, 0, 0],
-      entities: [{ kind: "rectangle", id: uid(), centerX: plateCx, centerY: plateCy, width, height }],
+      entities: [{ kind: "rectangle", id: uid(), centerX: cx, centerY: cy, width, height }],
     },
     {
       type: "extrude",
       id: bodyId,
-      name: "Placa",
+      name: `Placa ${text}`,
       sketchId,
       distance: thickness,
       direction: 1,
@@ -225,7 +275,7 @@ export function buildPrintKeychainWithFont(
       diameter: hole,
       plane: "XY",
       origin: [0, 0, 0],
-      position: [holeX, plateCy],
+      position: [holeX, cy],
       through: true,
       depth: thickness,
       targetId: bodyId,
@@ -234,13 +284,13 @@ export function buildPrintKeychainWithFont(
 
   features.push({
     type: "text",
-    id: textId,
-    name: params.style === "engraved" ? "Texto gravado" : "Texto relevo",
+    id: uid(),
+    name: params.style === "engraved" ? `Texto gravado ${text}` : `Texto relevo ${text}`,
     text,
     size: textSize,
     depth: letterDepth,
     plane: "XY",
-    position: [0, 0],
+    position: [ox, oy],
     operation: params.style === "engraved" ? "cut" : "add",
     targetId: bodyId,
     outers: profiles.outers,
@@ -251,7 +301,7 @@ export function buildPrintKeychainWithFont(
     features.push({
       type: "slice",
       id: uid(),
-      name: "Separar base / letras (2 cores)",
+      name: `Separar ${text} (2 cores)`,
       targetId: bodyId,
       height: thickness,
       keep: "both",
@@ -259,12 +309,95 @@ export function buildPrintKeychainWithFont(
   }
 
   const dual = params.dualColor && params.style === "raised";
-  const styleLabel = params.style === "engraved" ? "gravado" : "relevo";
   const summary = dual
-    ? `Chaveiro “${text}” ${width.toFixed(0)}×${height.toFixed(0)}×${thickness} mm — 2 corpos para 3MF (AMS).`
-    : `Chaveiro “${text}” ${width.toFixed(0)}×${height.toFixed(0)}×${thickness} mm, texto ${styleLabel}.`;
+    ? `Chaveiro “${text}” ${width.toFixed(0)}×${height.toFixed(0)}×${thickness} mm — 2 corpos AMS.`
+    : `Chaveiro “${text}” ${width.toFixed(0)}×${height.toFixed(0)}×${thickness} mm.`;
 
   return { name: `Chaveiro ${text}`, features, summary };
+}
+
+function buildFloating(
+  params: PrintKeychainParams,
+  outers: [number, number][][],
+  text: string,
+  thickness: number,
+  hole: number,
+  ox: number,
+  oy: number,
+  stroke: number,
+): { name: string; features: Feature[]; summary: string } {
+  const envelope = strokeEnvelope(outers, Math.max(stroke, 1.2), params.strokeJoin);
+  if (envelope.length === 0) throw new Error("Stroke não gerou contorno flutuante.");
+  const bbox = loopsBBox(envelope);
+  const bodyId = uid();
+  const features: Feature[] = [
+    {
+      type: "text",
+      id: bodyId,
+      name: `Flutuante ${text}`,
+      text,
+      size: params.textSize,
+      depth: thickness,
+      plane: "XY",
+      position: [ox, oy],
+      operation: "new",
+      outers: envelope,
+      holes: [],
+    },
+  ];
+  if (hole > 0) {
+    const holeX =
+      params.holeSide === "left"
+        ? bbox.minX - hole / 2 - 0.8
+        : bbox.maxX + hole / 2 + 0.8;
+    const holeY = (bbox.minY + bbox.maxY) / 2;
+    // Ear: small rectangle fused via another text? Use hole cut — needs material around hole.
+    // Add a small circular ear by extending: punch hole only if inside envelope; else add box ear.
+    const earW = hole + 4;
+    const earH = hole + 4;
+    const earCx = holeX;
+    const sketchId = uid();
+    const earId = uid();
+    features.push(
+      {
+        type: "sketch",
+        id: sketchId,
+        name: "Orelha argola",
+        plane: "XY",
+        origin: [0, 0, 0],
+        entities: [{ kind: "rectangle", id: uid(), centerX: earCx, centerY: holeY, width: earW, height: earH }],
+      },
+      {
+        type: "extrude",
+        id: earId,
+        name: "Orelha",
+        sketchId,
+        distance: thickness,
+        direction: 1,
+        operation: "add",
+        targetId: bodyId,
+      },
+      {
+        type: "hole",
+        id: uid(),
+        name: "Furo da argola",
+        diameter: hole,
+        plane: "XY",
+        origin: [0, 0, 0],
+        position: [earCx, holeY],
+        through: true,
+        depth: thickness,
+        targetId: bodyId,
+      },
+    );
+  }
+  const w = bbox.maxX - bbox.minX;
+  const h = bbox.maxY - bbox.minY;
+  return {
+    name: `Flutuante ${text}`,
+    features,
+    summary: `Texto flutuante “${text}” ~${w.toFixed(0)}×${h.toFixed(0)}×${thickness} mm (stroke ${stroke.toFixed(1)} mm).`,
+  };
 }
 
 function loopsBBox(loops: [number, number][][]): { minX: number; minY: number; maxX: number; maxY: number } {

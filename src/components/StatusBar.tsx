@@ -1,7 +1,7 @@
 import { LoaderCircle } from "lucide-react";
 import { useEffect, useState } from "react";
 import { bboxSize } from "../cad/planes";
-import { inspectPrint } from "../cad/print";
+import { buildPrintReport } from "../cad/printScore";
 import { formatFixed } from "../lib/format";
 import { TOOL_BY_ID } from "../lib/toolsMeta";
 import { useEditor } from "../store/editor";
@@ -18,7 +18,8 @@ export function StatusBar() {
   const [printOpen, setPrintOpen] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const size = model?.bbox ? bboxSize(model.bbox) : null;
-  const notes = inspectPrint(project, model?.volume ?? 0);
+  const report = buildPrintReport(project, model?.volume ?? 0, model);
+  const notes = report.notes;
   const toolMeta = TOOL_BY_ID[tool];
   const kernelOk = kernel.phase === "ready" && !kernel.busy;
 
@@ -59,7 +60,7 @@ export function StatusBar() {
       <span data-testid="status-bbox">{size ? `${formatFixed(size[0])} × ${formatFixed(size[1])} × ${formatFixed(size[2])}` : "Sem sólido"}</span>
       <span data-testid="status-volume">{model && model.bodies.length > 0 ? `${formatFixed(model.volume, 2)} mm³` : "—"}</span>
       <button type="button" data-testid="print-check" className="hover:text-gold" onClick={() => setPrintOpen(true)}>
-        Impressão
+        Impressão {report.score}
       </button>
       {dirty ? <span className="text-gold">• alterado</span> : null}
       <span className="ml-auto min-w-0 truncate text-right">
@@ -68,7 +69,15 @@ export function StatusBar() {
         <span className="mx-2 text-line">|</span>
         <span>{selection ? selectionLabel(selection.kind) : "Nada selecionado"}</span>
       </span>
-      <Modal open={printOpen} onOpenChange={setPrintOpen} title="Preparar para impressão" testId="print-report">
+      <Modal
+        open={printOpen}
+        onOpenChange={setPrintOpen}
+        title={`Preparar para impressão · ${report.score}/100`}
+        testId="print-report"
+      >
+        <p className="mb-2 text-sm text-muted" data-testid="print-verdict">
+          {report.label}. 3MF multi-corpo usa slots AMS (extruder 1, 2…).
+        </p>
         <ul className="flex flex-col gap-2 text-sm">
           {notes.map((note) => (
             <li key={note.message} className={note.level === "warn" ? "text-danger" : "text-ink"}>

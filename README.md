@@ -6,7 +6,7 @@ Modelador CAD no navegador para peças de impressão 3D. O fluxo principal é **
 
 ## O que já funciona
 
-- **Impressão 3D (aba Impressão):** catálogo de **módulos prontos** (chaveiro 2 cores / gravado / liso, placa+furo, plaqueta, crachá, letreiro, moldura, vaso). Personalizar nome sob demanda. Com “3MF em 2 cores”, a peça é dividida em base + letras para AMS/MMU. STL/scan fica recolhido no mesmo painel.
+- **Impressão 3D (aba Impressão):** catálogo de módulos (chaveiro 2 cores / gravado / **texto flutuante com stroke**, placa, plaqueta, crachá, **tag QR**, letreiro, moldura, vaso). Personalizar nome, **lote de nomes**, 3MF com **slots AMS** (`model_settings.config`). Score de imprimibilidade + overhang. STL/scan recolhido no painel.
 - **Modelador principal:** STL/scan → **Fit primitivos** (plano/caixa/cilindro/esfera, +/−) → código CadQuery → sólido editável. Inspirado em [BlenderMesh2STEP](https://github.com/DingoOz/BlenderMesh2STEP), [CAD-Recode](https://github.com/filaPro/cad-recode) e [reverscad](https://github.com/Shugar86/reverscad). **Importar tudo** do código CadQuery.
 - Viewport com órbita, zoom, pan, grade em milímetros e vistas frontal, superior, lateral e isométrica.
 - Seleção de sólido, face e aresta.

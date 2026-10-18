@@ -42,8 +42,13 @@ async function handle(request: Request): Promise<void> {
     const meshed = meshProject(request.project);
     if (meshed.bodies.length === 0) throw new Error("Não há malha para exportar em 3MF.");
     const bytes = write3mf(
-      meshed.bodies.map((body) => ({ name: body.name, positions: body.positions, indices: body.indices })),
-      request.project.name,
+      meshed.bodies.map((body, index) => ({
+        name: body.name || (index === 0 ? "Base" : index === 1 ? "Letras" : `Corpo ${index + 1}`),
+        positions: body.positions,
+        indices: body.indices,
+        extruder: (index % 16) + 1,
+      })),
+      { modelName: request.project.name, amsSlots: true },
     );
     const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
     self.postMessage({ id: request.id, type: "3mf", buffer }, { transfer: [buffer] });
