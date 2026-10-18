@@ -218,9 +218,12 @@ export function ReverseWorkbench({ compact = false }: { compact?: boolean }) {
             <Button
               type="button"
               size="sm"
-              variant="line"
+              variant="gold"
               data-testid="starter-plate"
-              onClick={() => void applyTemplate("plate")}
+              disabled={busy}
+              onClick={() => {
+                void applyTemplate("plate", { replace: true });
+              }}
             >
               Placa + furo
             </Button>
@@ -229,7 +232,10 @@ export function ReverseWorkbench({ compact = false }: { compact?: boolean }) {
               size="sm"
               variant="line"
               data-testid="starter-keychain"
-              onClick={() => void applyTemplate("keychain")}
+              disabled={busy}
+              onClick={() => {
+                void applyTemplate("keychain", { replace: true });
+              }}
             >
               Chaveiro
             </Button>

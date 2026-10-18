@@ -131,7 +131,7 @@ type EditorState = {
   openProject: (project: ProjectFile) => void;
   save: () => Promise<void>;
   pullExtrude: (distance: number) => void;
-  applyTemplate: (kind: TemplateId, params?: TemplateParams) => Promise<void>;
+  applyTemplate: (kind: TemplateId, params?: TemplateParams & { replace?: boolean }) => Promise<void>;
   pullFace: (featureId: string, distance: number, normal?: Vec3) => void;
   toggleSuppressed: (featureId: string) => void;
   deleteProject: (id: string) => void;
@@ -959,18 +959,25 @@ export const useEditor = create<EditorState>((set, get) => ({
   },
   applyTemplate: async (kind, params) => {
     try {
-      const built = await buildTemplate(kind, params);
+      const { replace, ...rest } = params ?? {};
+      const built = await buildTemplate(kind, rest);
+      const empty = get().project.features.length === 0;
+      const useReplace = Boolean(replace) || empty;
       get().commit((project) => ({
         ...project,
-        name: project.features.length === 0 ? built.name : project.name,
+        name: useReplace ? built.name : project.name,
         updatedAt: new Date().toISOString(),
-        features: [...project.features, ...built.features],
+        features: useReplace ? built.features : [...project.features, ...built.features],
       }));
       set({
         tool: "select",
-        selection: { kind: "feature", featureId: built.features[1]?.id ?? built.features[0].id },
+        selection: {
+          kind: "feature",
+          featureId: built.features.find((f) => f.type === "extrude" || f.type === "box")?.id ?? built.features[0].id,
+        },
         modelsOpen: false,
         panelOpen: true,
+        sideTab: "timeline",
       });
       get().flash(built.summary, "ok");
     } catch (error) {
