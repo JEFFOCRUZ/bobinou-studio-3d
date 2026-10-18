@@ -6,6 +6,9 @@ const MIN_HOLE_MM = 2;
 const MIN_WALL_MM = 1.2;
 const NOZZLE_MM = 0.4;
 const MIN_FEATURE_MM = NOZZLE_MM * 2;
+/** Typical keyring / jump-ring clearance. */
+const MIN_KEYRING_HOLE_MM = 3.5;
+const MAX_BED_HINT_MM = 220;
 
 export function inspectPrint(project: ProjectFile, volume: number): PrintNote[] {
   const notes: PrintNote[] = [];
@@ -15,6 +18,9 @@ export function inspectPrint(project: ProjectFile, volume: number): PrintNote[] 
   const holes = project.features.filter((feature) => feature.type === "hole" && !feature.suppressed);
   const small = holes.filter((feature) => feature.type === "hole" && feature.diameter < MIN_HOLE_MM);
   const tinyNozzle = holes.filter((feature) => feature.type === "hole" && feature.diameter < MIN_FEATURE_MM);
+  const tightRing = holes.filter(
+    (feature) => feature.type === "hole" && feature.diameter >= MIN_HOLE_MM && feature.diameter < MIN_KEYRING_HOLE_MM,
+  );
   if (tinyNozzle.length > 0) {
     notes.push({
       level: "warn",
@@ -24,6 +30,12 @@ export function inspectPrint(project: ProjectFile, volume: number): PrintNote[] 
     notes.push({ level: "warn", message: `${small.length} furo(s) menor(es) que ${MIN_HOLE_MM} mm.` });
   } else if (holes.length > 0) {
     notes.push({ level: "ok", message: "Os furos cadastrados estão acima de 2 mm." });
+  }
+  if (tightRing.length > 0) {
+    notes.push({
+      level: "warn",
+      message: `Furo de argola < ${MIN_KEYRING_HOLE_MM} mm — pode ficar justo demais para chaveiro.`,
+    });
   }
 
   const thinShell = project.features.some(
@@ -54,9 +66,44 @@ export function inspectPrint(project: ProjectFile, volume: number): PrintNote[] 
     });
   }
 
+  const thinLetters = project.features.filter(
+    (feature) => feature.type === "text" && !feature.suppressed && feature.depth < NOZZLE_MM,
+  );
+  if (thinLetters.length > 0) {
+    notes.push({
+      level: "warn",
+      message: `Relevo de texto < ${NOZZLE_MM} mm — pode não sair limpo na impressão.`,
+    });
+  }
+
+  const dualSlice = project.features.some(
+    (feature) => feature.type === "slice" && !feature.suppressed && feature.keep === "both",
+  );
+  if (dualSlice) {
+    notes.push({
+      level: "ok",
+      message: "Peça dividida em 2 corpos — exporte 3MF para AMS/MMU (base + letras).",
+    });
+  }
+
+  const sketches = project.features.filter((feature) => feature.type === "sketch" && !feature.suppressed);
+  for (const sketch of sketches) {
+    if (sketch.type !== "sketch") continue;
+    for (const entity of sketch.entities) {
+      if (entity.kind === "rectangle") {
+        if (entity.width > MAX_BED_HINT_MM || entity.height > MAX_BED_HINT_MM) {
+          notes.push({
+            level: "warn",
+            message: `Contorno ${entity.width.toFixed(0)}×${entity.height.toFixed(0)} mm — confira se cabe na mesa do fatiador.`,
+          });
+        }
+      }
+    }
+  }
+
   notes.push({
     level: "ok",
-    message: `Referência de bico: ${NOZZLE_MM} mm. Isto não fatia o modelo — exporte STL ou 3MF para o fatiador.`,
+    message: `Referência de bico: ${NOZZLE_MM} mm. Exporte STL (uma cor) ou 3MF (multi-corpo) para o fatiador.`,
   });
   return notes;
 }
