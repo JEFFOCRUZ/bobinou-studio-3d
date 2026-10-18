@@ -18,7 +18,12 @@ import { downloadProjectFile } from "../persistence/file";
 import { deleteStoredProject, restoreLastProject, setLastProjectId, upsertProject } from "../persistence/local";
 import { pushProject } from "../persistence/supabase";
 
-export type KernelPhase = { phase: "loading" | "ready" | "error"; busy: boolean; message?: string };
+export type KernelPhase = {
+  phase: "loading" | "ready" | "error";
+  busy: boolean;
+  message?: string;
+  startedAt?: number;
+};
 export type Toast = { message: string; tone: "info" | "ok" | "error" } | null;
 export type ContextMenuState = { x: number; y: number; featureId: string | null } | null;
 

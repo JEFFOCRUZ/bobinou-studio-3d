@@ -36,7 +36,12 @@ export default function App() {
     const kernel = getKernel();
     const unsubscribe = kernel.onStatus((status) => {
       const current = useEditor.getState().kernel;
-      useEditor.getState().setKernel({ phase: status.phase, message: status.message, busy: current.busy });
+      useEditor.getState().setKernel({
+        phase: status.phase,
+        message: status.message,
+        busy: current.busy,
+        startedAt: status.startedAt ?? current.startedAt,
+      });
     });
     let token = 0;
     const rebuild = (next: ProjectFile) => {

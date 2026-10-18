@@ -1,6 +1,6 @@
 import type { ProjectFile, RebuildResult } from "../types";
 
-type Status = { phase: "loading" | "ready" | "error"; message?: string };
+type Status = { phase: "loading" | "ready" | "error"; message?: string; startedAt?: number };
 
 type Response =
   | { id: number; type: "rebuild"; result: RebuildResult }
@@ -16,6 +16,9 @@ type Waiter = {
   reject: (error: Error) => void;
 };
 
+/** First WASM compile can take a while on slow CPUs (~22 MB). */
+const INIT_TIMEOUT_MS = 90_000;
+
 class KernelClient {
   private worker: Worker;
   private seq = 1;
@@ -23,19 +26,42 @@ class KernelClient {
   private readyPromise: Promise<void>;
   private markReady!: () => void;
   private failReady!: (error: Error) => void;
-  status: Status = { phase: "loading" };
+  private settled = false;
+  status: Status = { phase: "loading", startedAt: Date.now() };
   private listeners = new Set<(status: Status) => void>();
 
   constructor() {
     this.worker = new Worker(new URL("./cad.worker.ts", import.meta.url), { type: "module" });
     this.readyPromise = new Promise((resolve, reject) => {
-      this.markReady = resolve;
-      this.failReady = reject;
+      this.markReady = () => {
+        if (this.settled) return;
+        this.settled = true;
+        resolve();
+      };
+      this.failReady = (error) => {
+        if (this.settled) return;
+        this.settled = true;
+        reject(error);
+      };
     });
     this.worker.onmessage = (event: MessageEvent<Response>) => this.onMessage(event.data);
     this.worker.onerror = (event) => {
-      this.setStatus({ phase: "error", message: event.message || "O kernel geométrico parou." });
+      const message = event.message || "O worker do kernel geométrico falhou ao iniciar.";
+      this.setStatus({ phase: "error", message });
+      this.failReady(new Error(message));
     };
+    this.worker.onmessageerror = () => {
+      const message = "O worker do kernel enviou uma mensagem inválida.";
+      this.setStatus({ phase: "error", message });
+      this.failReady(new Error(message));
+    };
+    window.setTimeout(() => {
+      if (this.settled || this.status.phase !== "loading") return;
+      const message =
+        "O OpenCascade demorou demais para carregar (~22 MB WASM). Recarregue a página ou verifique a rede.";
+      this.setStatus({ phase: "error", message });
+      this.failReady(new Error(message));
+    }, INIT_TIMEOUT_MS);
   }
 
   onStatus(listener: (status: Status) => void): () => void {
@@ -45,8 +71,8 @@ class KernelClient {
   }
 
   private setStatus(status: Status): void {
-    this.status = status;
-    for (const listener of this.listeners) listener(status);
+    this.status = { ...status, startedAt: status.startedAt ?? this.status.startedAt };
+    for (const listener of this.listeners) listener(this.status);
   }
 
   private onMessage(data: Response): void {

@@ -1,5 +1,5 @@
 import { LoaderCircle } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { bboxSize } from "../cad/planes";
 import { inspectPrint } from "../cad/print";
 import { formatFixed } from "../lib/format";
@@ -16,13 +16,26 @@ export function StatusBar() {
   const plane = useEditor((state) => state.plane);
   const dirty = useEditor((state) => state.dirty);
   const [printOpen, setPrintOpen] = useState(false);
+  const [elapsed, setElapsed] = useState(0);
   const size = model?.bbox ? bboxSize(model.bbox) : null;
   const notes = inspectPrint(project, model?.volume ?? 0);
   const toolMeta = TOOL_BY_ID[tool];
   const kernelOk = kernel.phase === "ready" && !kernel.busy;
+
+  useEffect(() => {
+    if (kernel.phase !== "loading") return;
+    const tick = () => {
+      const started = kernel.startedAt ?? Date.now();
+      setElapsed(Math.max(0, Math.floor((Date.now() - started) / 1000)));
+    };
+    tick();
+    const id = window.setInterval(tick, 500);
+    return () => window.clearInterval(id);
+  }, [kernel.phase, kernel.startedAt]);
+
   const kernelLabel =
     kernel.phase === "loading"
-      ? "Carregando OpenCascade"
+      ? `Carregando OpenCascade… ${elapsed}s`
       : kernel.phase === "error"
         ? "Kernel indisponível"
         : kernel.busy

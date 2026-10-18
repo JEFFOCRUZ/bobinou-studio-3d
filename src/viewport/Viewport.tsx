@@ -284,7 +284,9 @@ export function Viewport() {
           <div className="text-center">
             <LoaderCircle className="mx-auto size-6 animate-spin text-gold" />
             <p className="mt-3 text-sm text-ink">Carregando o kernel OpenCascade</p>
-            <p className="mt-1 text-xs text-muted">O modelo B-Rep é calculado em WebAssembly.</p>
+            <p className="mt-1 text-xs text-muted">
+              Baixa e compila ~22 MB de WebAssembly na primeira abertura — pode levar de alguns segundos a um minuto.
+            </p>
           </div>
         </div>
       ) : null}
