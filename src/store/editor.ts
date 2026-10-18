@@ -7,6 +7,7 @@ import { buildTemplate, type TemplateId, type TemplateParams } from "../cad/temp
 import { parseObj } from "../cad/objImport";
 import { parse3mf } from "../cad/threeMfImport";
 import { placementFromFace } from "../cad/holePlace";
+import { featuresFromCadQueryCode } from "../cad/cadRecode";
 import { analyzeMeshForReverse, featuresFromReverseAnalysis } from "../cad/reverseEngineer";
 import { parseStlMesh } from "../cad/stlMesh";
 import type { Feature, PlaneId, ProjectFile, RebuildResult, Selection, SketchEntity, SketchFeature, Tool, Vec3 } from "../cad/types";
@@ -64,6 +65,7 @@ type EditorState = {
   setReverseOpen: (open: boolean) => void;
   reverseFromStl: (mesh: { name: string; positions: number[]; indices: number[] }) => void;
   reverseSelectedMesh: (featureId: string) => void;
+  applyCadQueryCode: (code: string, name?: string) => void;
   importStlFile: (buffer: ArrayBuffer, fileName: string) => void;
   openContextMenu: (menu: ContextMenuState) => void;
   closeContextMenu: () => void;
@@ -185,7 +187,7 @@ export const useEditor = create<EditorState>((set, get) => ({
   setAccountOpen: (accountOpen) => set({ accountOpen }),
   reverseFromStl: (mesh) => {
     try {
-      const analysis = analyzeMeshForReverse(mesh.positions, mesh.indices);
+      const analysis = analyzeMeshForReverse(mesh.positions, mesh.indices, mesh.name);
       const features = featuresFromReverseAnalysis(analysis, mesh, { keepMesh: analysis.strategy === "mesh" });
       get().commit((project) => ({
         ...project,
@@ -211,7 +213,7 @@ export const useEditor = create<EditorState>((set, get) => ({
       return;
     }
     try {
-      const analysis = analyzeMeshForReverse(feature.positions, feature.indices);
+      const analysis = analyzeMeshForReverse(feature.positions, feature.indices, feature.name);
       const built = featuresFromReverseAnalysis(
         analysis,
         { name: feature.name, positions: feature.positions, indices: feature.indices },
@@ -226,6 +228,26 @@ export const useEditor = create<EditorState>((set, get) => ({
       get().flash(`Malha convertida: ${analysis.summary}`, "ok");
     } catch (error) {
       get().flash(error instanceof Error ? error.message : "Falha ao converter a malha.", "error");
+    }
+  },
+  applyCadQueryCode: (code, name = "CadQuery") => {
+    try {
+      const features = featuresFromCadQueryCode(code, name);
+      get().commit((project) => ({
+        ...project,
+        name: project.features.length === 0 ? name : project.name,
+        updatedAt: new Date().toISOString(),
+        features: [...project.features, ...features],
+      }));
+      set({
+        tool: "select",
+        selection: { kind: "feature", featureId: features[0].id },
+        reverseOpen: false,
+        panelOpen: true,
+      });
+      get().flash(`Código CAD aplicado (${features.length} recurso${features.length === 1 ? "" : "s"}).`, "ok");
+    } catch (error) {
+      get().flash(error instanceof Error ? error.message : "Código CadQuery inválido.", "error");
     }
   },
   importStlFile: (buffer, fileName) => {

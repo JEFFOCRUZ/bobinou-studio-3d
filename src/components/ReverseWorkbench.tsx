@@ -7,20 +7,24 @@ import { guardUnsaved, useEditor } from "../store/editor";
 import { Button } from "./ui/button";
 
 /**
- * Painel principal do modelador: STL/scan → sólido editável.
+ * Painel principal do modelador: STL/scan → código CAD → sólido editável.
  * Visual Studio 2D (glass) · marca BOBINOU STUDIO 3D.
+ * Inspirado em CAD-Recode (código CadQuery a partir da geometria).
  */
 export function ReverseWorkbench({ compact = false }: { compact?: boolean }) {
   const reverseFromStl = useEditor((state) => state.reverseFromStl);
   const reverseSelectedMesh = useEditor((state) => state.reverseSelectedMesh);
+  const applyCadQueryCode = useEditor((state) => state.applyCadQueryCode);
   const selection = useEditor((state) => state.selection);
   const project = useEditor((state) => state.project);
   const fileRef = useRef<HTMLInputElement>(null);
   const [analysis, setAnalysis] = useState<ReverseAnalysis | null>(null);
   const [pending, setPending] = useState<{ name: string; positions: number[]; indices: number[] } | null>(null);
+  const [codeDraft, setCodeDraft] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [dragging, setDragging] = useState(false);
+  const [showPaste, setShowPaste] = useState(false);
 
   const selectedMesh =
     selection &&
@@ -30,6 +34,7 @@ export function ReverseWorkbench({ compact = false }: { compact?: boolean }) {
     setAnalysis(null);
     setPending(null);
     setError("");
+    setCodeDraft("");
   }
 
   function onFile(file: File) {
@@ -39,9 +44,10 @@ export function ReverseWorkbench({ compact = false }: { compact?: boolean }) {
       .arrayBuffer()
       .then((buffer) => {
         const mesh = parseStlMesh(buffer, file.name);
-        const next = analyzeMeshForReverse(mesh.positions, mesh.indices);
+        const next = analyzeMeshForReverse(mesh.positions, mesh.indices, mesh.name);
         setPending(mesh);
         setAnalysis(next);
+        setCodeDraft(next.code ?? "");
       })
       .catch((err) => {
         setError(err instanceof Error ? err.message : "Falha ao ler o STL.");
@@ -55,6 +61,16 @@ export function ReverseWorkbench({ compact = false }: { compact?: boolean }) {
     guardUnsaved(() => {
       reverseFromStl(pending);
       reset();
+    });
+  }
+
+  function applyCode() {
+    const code = codeDraft.trim();
+    if (!code) return;
+    guardUnsaved(() => {
+      applyCadQueryCode(code, pending?.name || "CadQuery");
+      reset();
+      setShowPaste(false);
     });
   }
 
@@ -121,7 +137,7 @@ export function ReverseWorkbench({ compact = false }: { compact?: boolean }) {
           <h2 className="text-[13px] font-semibold text-ink">Modelador</h2>
         </div>
         <p className="mt-0.5 text-[11px] leading-relaxed text-muted">
-          Importe um STL/scan e gere sólido paramétrico editável.
+          STL → código CAD → sólido editável (estilo CAD-Recode).
         </p>
       </div>
 
@@ -135,13 +151,13 @@ export function ReverseWorkbench({ compact = false }: { compact?: boolean }) {
           onDragLeave={() => setDragging(false)}
           onDrop={onDrop}
           className={cn(
-            "flex flex-col items-center justify-center gap-2 rounded-2xl border border-dashed px-3 py-6 text-center transition-colors",
+            "flex flex-col items-center justify-center gap-2 rounded-2xl border border-dashed px-3 py-5 text-center transition-colors",
             dragging ? "border-gold bg-gold/10" : "border-line bg-elevated/70",
           )}
         >
           <FileUp className={cn("size-6", dragging ? "text-gold" : "text-muted")} />
           <p className="text-xs font-medium text-ink">Solte o STL aqui</p>
-          <p className="text-[11px] text-muted">ou escolha um arquivo do computador</p>
+          <p className="text-[11px] text-muted">gera programa CadQuery-like</p>
           <Button
             type="button"
             size="sm"
@@ -183,19 +199,64 @@ export function ReverseWorkbench({ compact = false }: { compact?: boolean }) {
           <div className="mt-3 rounded-2xl border border-line bg-white/90 p-3" data-testid="workbench-analysis">
             <p className="text-sm font-semibold text-ink">{analysis.summary}</p>
             <p className="mt-1 text-[11px] text-muted">
-              {labelStrategy(analysis.strategy)} · malha {analysis.meshVolume.toFixed(0)} mm³ · bbox{" "}
-              {analysis.boxVolume.toFixed(0)} mm³
+              {labelStrategy(analysis.strategy)} · {analysis.cad?.pointCount ?? "—"} pts · malha{" "}
+              {analysis.meshVolume.toFixed(0)} mm³
             </p>
+            {codeDraft ? (
+              <label className="mt-2 block">
+                <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-gold">Código CAD</span>
+                <textarea
+                  data-testid="workbench-cad-code"
+                  value={codeDraft}
+                  onChange={(event) => setCodeDraft(event.target.value)}
+                  rows={6}
+                  spellCheck={false}
+                  className="mt-1 w-full resize-y rounded-xl border border-line bg-elevated/80 p-2 font-mono text-[10px] leading-relaxed text-ink outline-none focus:border-gold"
+                />
+              </label>
+            ) : null}
             <div className="mt-3 flex flex-wrap gap-2">
               <Button type="button" size="sm" variant="gold" data-testid="workbench-apply" onClick={applyStl}>
                 Gerar editável
               </Button>
+              {codeDraft.trim() ? (
+                <Button type="button" size="sm" variant="line" data-testid="workbench-apply-code" onClick={applyCode}>
+                  Aplicar código
+                </Button>
+              ) : null}
               <Button type="button" size="sm" variant="line" onClick={reset}>
                 Limpar
               </Button>
             </div>
           </div>
         ) : null}
+
+        <div className="mt-3">
+          <button
+            type="button"
+            className="text-[11px] font-medium text-gold hover:text-gold-dim"
+            data-testid="workbench-toggle-paste"
+            onClick={() => setShowPaste((value) => !value)}
+          >
+            {showPaste ? "Ocultar colar código" : "Colar código CadQuery"}
+          </button>
+          {showPaste ? (
+            <div className="mt-2 rounded-2xl border border-line bg-white/90 p-3">
+              <textarea
+                data-testid="workbench-paste-code"
+                value={codeDraft}
+                onChange={(event) => setCodeDraft(event.target.value)}
+                rows={5}
+                placeholder={'import cadquery as cq\nr = cq.Workplane("XY").box(60, 40, 5)'}
+                spellCheck={false}
+                className="w-full resize-y rounded-xl border border-line bg-elevated/80 p-2 font-mono text-[10px] leading-relaxed text-ink outline-none focus:border-gold"
+              />
+              <Button type="button" size="sm" variant="gold" className="mt-2" data-testid="workbench-paste-apply" onClick={applyCode}>
+                Aplicar código
+              </Button>
+            </div>
+          ) : null}
+        </div>
 
         {selectedMesh ? (
           <div className="mt-3 rounded-2xl border border-line bg-white/90 p-3">
@@ -214,9 +275,10 @@ export function ReverseWorkbench({ compact = false }: { compact?: boolean }) {
         ) : null}
 
         <div className="mt-4 rounded-2xl border border-line/80 bg-white/60 px-3 py-2.5">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-gold">Depois de gerar</p>
+          <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-gold">BOBINOU STUDIO 3D</p>
           <p className="mt-1 text-[11px] leading-relaxed text-muted">
-            Edite medidas no painel, faça furo, extrusão, mover/girar e exporte STL/STEP — tudo no BOBINOU STUDIO 3D.
+            Reconstrução local no navegador (heurística). O paper CAD-Recode usa IA/GPU; aqui geramos código
+            CadQuery-like e recursos B-Rep editáveis.
           </p>
         </div>
       </div>
@@ -228,5 +290,6 @@ function labelStrategy(strategy: ReverseAnalysis["strategy"]): string {
   if (strategy === "box") return "caixa";
   if (strategy === "cylinder") return "cilindro";
   if (strategy === "sphere") return "esfera";
+  if (strategy === "plate-holes") return "placa + furos";
   return "malha";
 }

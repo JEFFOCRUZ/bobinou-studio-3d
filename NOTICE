@@ -12,3 +12,9 @@ O fluxo “ReverseCAD” (STL → sólido editável) foi inspirado no projeto
 https://github.com/Shugar86/reverscad (MIT, Copyright 2026 Shugar86). A
 implementação no BOBINOU é TypeScript próprio no navegador; não inclui o
 backend Python/build123d do ReverseCAD.
+
+A reconstrução STL → código CadQuery-like foi inspirada no paper/projeto
+CAD-Recode (https://github.com/filaPro/cad-recode, arXiv:2412.14042,
+ICCV 2025). O BOBINOU não inclui os pesos neurais nem o código PyTorch do
+CAD-Recode (CC-BY-NC); usa heurísticas locais no navegador e o kernel
+Replicad/Open CASCADE.

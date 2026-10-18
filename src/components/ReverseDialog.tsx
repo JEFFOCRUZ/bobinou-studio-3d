@@ -133,5 +133,6 @@ function labelStrategy(strategy: ReverseAnalysis["strategy"]): string {
   if (strategy === "box") return "caixa";
   if (strategy === "cylinder") return "cilindro";
   if (strategy === "sphere") return "esfera";
+  if (strategy === "plate-holes") return "placa + furos";
   return "malha";
 }
