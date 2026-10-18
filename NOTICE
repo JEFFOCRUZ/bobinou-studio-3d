@@ -19,3 +19,9 @@ ICCV 2025). Referência vendored em third_party/cad-recode/ (LICENSE CC-BY-NC-4.
 classe do demo e exemplos de programa). O BOBINOU não redistribui pesos
 neurais; importa o dialeto CadQuery do CAD-Recode (sketch/segment/arc/extrude/union)
 para recursos B-Rep no kernel Replicad/Open CASCADE.
+
+O fluxo “Fit primitivos” (segmentar malha → plano/caixa/cilindro/esfera com papéis
+Add/Subtract) foi inspirado no workflow do BlenderMesh2STEP
+(https://github.com/DingoOz/BlenderMesh2STEP, GPL-3.0-or-later) e do add-in Reverse
+para Fusion. A matemática (mínimos quadrados) é reimplementação própria em
+TypeScript; o BOBINOU não inclui nem linka o código GPL desses projetos.

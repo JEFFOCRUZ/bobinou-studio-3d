@@ -6,7 +6,7 @@ Modelador CAD no navegador para peças de impressão 3D. O fluxo principal é **
 
 ## O que já funciona
 
-- **Modelador principal:** STL/scan → código CadQuery-like → sólido editável (inspirado em [CAD-Recode](https://github.com/filaPro/cad-recode) + [reverscad](https://github.com/Shugar86/reverscad)). **Importar tudo** do código: sketch/segment/arc/extrude/union/box/hole. Referência em `third_party/cad-recode/`.
+- **Modelador principal:** STL/scan → **Fit primitivos** (plano/caixa/cilindro/esfera, +/−) → código CadQuery → sólido editável. Inspirado em [BlenderMesh2STEP](https://github.com/DingoOz/BlenderMesh2STEP), [CAD-Recode](https://github.com/filaPro/cad-recode) e [reverscad](https://github.com/Shugar86/reverscad). **Importar tudo** do código CadQuery.
 - Viewport com órbita, zoom, pan, grade em milímetros e vistas frontal, superior, lateral e isométrica.
 - Seleção de sólido, face e aresta.
 - Esboço: linha, retângulo e círculo, com cotas numéricas e desenho na grade.

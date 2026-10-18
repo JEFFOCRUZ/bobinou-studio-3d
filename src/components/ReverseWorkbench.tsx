@@ -1,5 +1,6 @@
-import { FileUp, LoaderCircle, Sparkles } from "lucide-react";
+import { FileUp, LoaderCircle, Shapes, Sparkles } from "lucide-react";
 import { useRef, useState, type DragEvent } from "react";
+import { decomposeMeshToPrimitives, type DecomposeReport } from "../cad/fit/meshDecompose";
 import { analyzeMeshForReverse, type ReverseAnalysis } from "../cad/reverseEngineer";
 import { parseStlMesh } from "../cad/stlMesh";
 import { cn } from "../lib/cn";
@@ -9,16 +10,18 @@ import { Button } from "./ui/button";
 /**
  * Painel principal do modelador: STL/scan → código CAD → sólido editável.
  * Visual Studio 2D (glass) · marca BOBINOU STUDIO 3D.
- * Inspirado em CAD-Recode (código CadQuery a partir da geometria).
+ * Fit de primitivos inspirado em BlenderMesh2STEP / Reverse.
  */
 export function ReverseWorkbench({ compact = false }: { compact?: boolean }) {
   const reverseFromStl = useEditor((state) => state.reverseFromStl);
   const reverseSelectedMesh = useEditor((state) => state.reverseSelectedMesh);
+  const fitPrimitivesFromMesh = useEditor((state) => state.fitPrimitivesFromMesh);
   const applyCadQueryCode = useEditor((state) => state.applyCadQueryCode);
   const selection = useEditor((state) => state.selection);
   const project = useEditor((state) => state.project);
   const fileRef = useRef<HTMLInputElement>(null);
   const [analysis, setAnalysis] = useState<ReverseAnalysis | null>(null);
+  const [fitReport, setFitReport] = useState<DecomposeReport | null>(null);
   const [pending, setPending] = useState<{ name: string; positions: number[]; indices: number[] } | null>(null);
   const [codeDraft, setCodeDraft] = useState("");
   const [error, setError] = useState("");
@@ -32,6 +35,7 @@ export function ReverseWorkbench({ compact = false }: { compact?: boolean }) {
 
   function reset() {
     setAnalysis(null);
+    setFitReport(null);
     setPending(null);
     setError("");
     setCodeDraft("");
@@ -45,9 +49,16 @@ export function ReverseWorkbench({ compact = false }: { compact?: boolean }) {
       .then((buffer) => {
         const mesh = parseStlMesh(buffer, file.name);
         const next = analyzeMeshForReverse(mesh.positions, mesh.indices, mesh.name);
+        let fit: DecomposeReport | null = null;
+        try {
+          fit = decomposeMeshToPrimitives(mesh.positions, mesh.indices, mesh.name);
+        } catch {
+          fit = null;
+        }
         setPending(mesh);
         setAnalysis(next);
-        setCodeDraft(next.code ?? "");
+        setFitReport(fit);
+        setCodeDraft(fit?.code || next.code || "");
       })
       .catch((err) => {
         setError(err instanceof Error ? err.message : "Falha ao ler o STL.");
@@ -60,6 +71,14 @@ export function ReverseWorkbench({ compact = false }: { compact?: boolean }) {
     if (!pending) return;
     guardUnsaved(() => {
       reverseFromStl(pending);
+      reset();
+    });
+  }
+
+  function applyFit() {
+    if (!pending) return;
+    guardUnsaved(() => {
+      fitPrimitivesFromMesh(pending);
       reset();
     });
   }
@@ -82,7 +101,7 @@ export function ReverseWorkbench({ compact = false }: { compact?: boolean }) {
       .then((buffer) => {
         const mesh = parseStlMesh(buffer, file.name);
         guardUnsaved(() => {
-          reverseFromStl(mesh);
+          fitPrimitivesFromMesh(mesh);
           reset();
         });
       })
@@ -137,7 +156,7 @@ export function ReverseWorkbench({ compact = false }: { compact?: boolean }) {
           <h2 className="text-[13px] font-semibold text-ink">Modelador</h2>
         </div>
         <p className="mt-0.5 text-[11px] leading-relaxed text-muted">
-          STL → código CAD → sólido editável (estilo CAD-Recode).
+          STL → fit de primitivos / código CAD → sólido editável.
         </p>
       </div>
 
@@ -197,11 +216,24 @@ export function ReverseWorkbench({ compact = false }: { compact?: boolean }) {
 
         {analysis && pending ? (
           <div className="mt-3 rounded-2xl border border-line bg-white/90 p-3" data-testid="workbench-analysis">
-            <p className="text-sm font-semibold text-ink">{analysis.summary}</p>
+            <p className="text-sm font-semibold text-ink">{fitReport?.summary || analysis.summary}</p>
             <p className="mt-1 text-[11px] text-muted">
               {labelStrategy(analysis.strategy)} · {analysis.cad?.pointCount ?? "—"} pts · malha{" "}
               {analysis.meshVolume.toFixed(0)} mm³
             </p>
+            {fitReport && fitReport.fits.length > 0 ? (
+              <ul className="mt-2 flex flex-col gap-1" data-testid="workbench-fit-list">
+                {fitReport.fits.map((fit, index) => (
+                  <li key={`${fit.kind}-${index}`} className="rounded-lg bg-elevated/80 px-2 py-1 text-[11px] text-ink">
+                    <span className={fit.role === "subtract" ? "text-danger" : "text-gold"}>
+                      {fit.role === "subtract" ? "−" : "+"}
+                    </span>{" "}
+                    {fit.summary}
+                    <span className="text-muted"> · RMS {(fit.rms * 1000).toFixed(1)} µm</span>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
             {codeDraft ? (
               <label className="mt-2 block">
                 <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-gold">Código CAD</span>
@@ -216,8 +248,12 @@ export function ReverseWorkbench({ compact = false }: { compact?: boolean }) {
               </label>
             ) : null}
             <div className="mt-3 flex flex-wrap gap-2">
-              <Button type="button" size="sm" variant="gold" data-testid="workbench-apply" onClick={applyStl}>
-                Gerar editável
+              <Button type="button" size="sm" variant="gold" data-testid="workbench-fit" onClick={applyFit}>
+                <Shapes className="size-3.5" />
+                Fit primitivos
+              </Button>
+              <Button type="button" size="sm" variant="line" data-testid="workbench-apply" onClick={applyStl}>
+                Gerar simples
               </Button>
               {codeDraft.trim() ? (
                 <Button type="button" size="sm" variant="line" data-testid="workbench-apply-code" onClick={applyCode}>
@@ -277,8 +313,8 @@ export function ReverseWorkbench({ compact = false }: { compact?: boolean }) {
         <div className="mt-4 rounded-2xl border border-line/80 bg-white/60 px-3 py-2.5">
           <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-gold">BOBINOU STUDIO 3D</p>
           <p className="mt-1 text-[11px] leading-relaxed text-muted">
-            Reconstrução local no navegador (heurística). O paper CAD-Recode usa IA/GPU; aqui geramos código
-            CadQuery-like e recursos B-Rep editáveis.
+            Fit de primitivos (plano/caixa/cilindro/esfera, +/−) no navegador. Inspirado em BlenderMesh2STEP /
+            Reverse — implementação própria, sem código GPL.
           </p>
         </div>
       </div>

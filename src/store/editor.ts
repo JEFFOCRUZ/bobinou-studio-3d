@@ -9,6 +9,7 @@ import { parse3mf } from "../cad/threeMfImport";
 import { placementFromFace } from "../cad/holePlace";
 import { featuresFromCadQueryCode } from "../cad/cadRecode";
 import { importCadRecodeProgram } from "../cad/cadquery/parseCadRecode";
+import { decomposeMeshToPrimitives } from "../cad/fit/meshDecompose";
 import { analyzeMeshForReverse, featuresFromReverseAnalysis } from "../cad/reverseEngineer";
 import { parseStlMesh } from "../cad/stlMesh";
 import type { Feature, PlaneId, ProjectFile, RebuildResult, Selection, SketchEntity, SketchFeature, Tool, Vec3 } from "../cad/types";
@@ -66,6 +67,7 @@ type EditorState = {
   setReverseOpen: (open: boolean) => void;
   reverseFromStl: (mesh: { name: string; positions: number[]; indices: number[] }) => void;
   reverseSelectedMesh: (featureId: string) => void;
+  fitPrimitivesFromMesh: (mesh: { name: string; positions: number[]; indices: number[] }) => void;
   applyCadQueryCode: (code: string, name?: string) => void;
   importStlFile: (buffer: ArrayBuffer, fileName: string) => void;
   openContextMenu: (menu: ContextMenuState) => void;
@@ -229,6 +231,31 @@ export const useEditor = create<EditorState>((set, get) => ({
       get().flash(`Malha convertida: ${analysis.summary}`, "ok");
     } catch (error) {
       get().flash(error instanceof Error ? error.message : "Falha ao converter a malha.", "error");
+    }
+  },
+  fitPrimitivesFromMesh: (mesh) => {
+    try {
+      const report = decomposeMeshToPrimitives(mesh.positions, mesh.indices, mesh.name);
+      if (report.features.length === 0) {
+        get().flash(report.summary || "Fit não encontrou primitivos. Tentando geração simples…", "info");
+        get().reverseFromStl(mesh);
+        return;
+      }
+      get().commit((project) => ({
+        ...project,
+        name: project.features.length === 0 ? mesh.name : project.name,
+        updatedAt: new Date().toISOString(),
+        features: [...project.features, ...report.features],
+      }));
+      set({
+        tool: "select",
+        selection: { kind: "feature", featureId: report.features[0].id },
+        reverseOpen: false,
+        panelOpen: true,
+      });
+      get().flash(report.summary, "ok");
+    } catch (error) {
+      get().flash(error instanceof Error ? error.message : "Falha no fit de primitivos.", "error");
     }
   },
   applyCadQueryCode: (code, name = "CadQuery") => {
