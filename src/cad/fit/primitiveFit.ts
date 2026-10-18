@@ -84,7 +84,6 @@ export function fitSphere(region: MeshRegion): FitResult | null {
   if (points.length < 4) return null;
   // Algebraic: |p|² = 2c·p + (r²-|c|²)
   // Build overdetermined system with 4 unknowns via normal equations on [2x 2y 2z 1]
-  const n = points.length;
   const AtA = zeros(4);
   const Atb = [0, 0, 0, 0];
   for (const p of points) {

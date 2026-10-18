@@ -645,7 +645,7 @@ export function createViewport(host: HTMLElement, handlers: ViewportHandlers): V
     const mesh = new THREE.Mesh(geometry, material);
     const height = Math.max(distance, 0.2);
     const normal = new THREE.Vector3(...planeNormal(plane));
-    let faceCenter = new THREE.Vector3(bounds.cx, bounds.cy, 0);
+    const faceCenter = new THREE.Vector3(bounds.cx, bounds.cy, 0);
     if (plane === "XY") {
       mesh.scale.set(bounds.width, bounds.height, height);
       mesh.position.set(bounds.cx, bounds.cy, height / 2);

@@ -200,7 +200,7 @@ function smallestEigenvector(cov: Mat3): Vec3 {
     [cov[1][0], cov[1][1], cov[1][2]],
     [cov[2][0], cov[2][1], cov[2][2]],
   ];
-  let v: Mat3 = [
+  const v: Mat3 = [
     [1, 0, 0],
     [0, 1, 0],
     [0, 0, 1],

@@ -8,9 +8,8 @@ import { guardUnsaved, useEditor } from "../store/editor";
 import { Button } from "./ui/button";
 
 /**
- * Painel principal do modelador: STL/scan → código CAD → sólido editável.
- * Visual Studio 2D (glass) · marca BOBINOU STUDIO 3D.
- * Fit de primitivos inspirado em BlenderMesh2STEP / Reverse.
+ * Painel Importar: STL/scan → fit de primitivos / CadQuery → sólido editável.
+ * Layout alinhado ao shell FluidCAD do BOBINOU STUDIO CAD.
  */
 export function ReverseWorkbench({ compact = false }: { compact?: boolean }) {
   const reverseFromStl = useEditor((state) => state.reverseFromStl);
@@ -150,13 +149,13 @@ export function ReverseWorkbench({ compact = false }: { compact?: boolean }) {
 
   return (
     <section className="flex h-full min-h-0 flex-col" data-testid="reverse-workbench">
-      <div className="px-3 py-2.5">
+      <div className="border-b border-line/80 px-3 py-2.5">
         <div className="flex items-center gap-2">
           <Sparkles className="size-3.5 text-gold" />
-          <h2 className="text-[13px] font-semibold text-ink">Modelador</h2>
+          <h2 className="text-[13px] font-semibold text-ink">Importar scan</h2>
         </div>
         <p className="mt-0.5 text-[11px] leading-relaxed text-muted">
-          STL → fit de primitivos / código CAD → sólido editável.
+          STL → primitivos / CadQuery → sólidos editáveis no histórico.
         </p>
       </div>
 
@@ -310,11 +309,10 @@ export function ReverseWorkbench({ compact = false }: { compact?: boolean }) {
           </div>
         ) : null}
 
-        <div className="mt-4 rounded-2xl border border-line/80 bg-white/60 px-3 py-2.5">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-gold">BOBINOU STUDIO 3D</p>
+        <div className="mt-4 rounded-xl border border-line bg-elevated/60 px-3 py-2.5">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-gold">BOBINOU STUDIO CAD</p>
           <p className="mt-1 text-[11px] leading-relaxed text-muted">
-            Fit de primitivos (plano/caixa/cilindro/esfera, +/−) no navegador. Inspirado em BlenderMesh2STEP /
-            Reverse — implementação própria, sem código GPL.
+            Fit plano/caixa/cilindro/esfera com papéis +/−. Depois edite na aba Modelo como no CAD paramétrico.
           </p>
         </div>
       </div>

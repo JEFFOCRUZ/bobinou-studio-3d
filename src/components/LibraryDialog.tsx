@@ -69,7 +69,7 @@ export function LibraryDialog() {
             try {
               const parsed: unknown = JSON.parse(await file.text());
               if (!isProjectFile(parsed)) {
-                flash("Arquivo inválido para o BOBINOU STUDIO 3D.", "error");
+                flash("Arquivo inválido para o BOBINOU STUDIO CAD.", "error");
                 return;
               }
               upsertProject(parsed);

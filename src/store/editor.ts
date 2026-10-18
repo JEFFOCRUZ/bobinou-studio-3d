@@ -60,6 +60,8 @@ type EditorState = {
   reverseOpen: boolean;
   accountOpen: boolean;
   panelOpen: boolean;
+  /** Right dock: feature timeline, import/reverse, or properties. */
+  sideTab: "timeline" | "import" | "properties";
   contextMenu: ContextMenuState;
   holeDraft: HoleDraft | null;
   confirm: { title: string; run: () => void } | null;
@@ -84,6 +86,7 @@ type EditorState = {
   setPlane: (plane: PlaneId) => void;
   setSelection: (selection: Selection | null) => void;
   setPanelOpen: (open: boolean) => void;
+  setSideTab: (tab: "timeline" | "import" | "properties") => void;
   setLibraryOpen: (open: boolean) => void;
   setModelsOpen: (open: boolean) => void;
   setAccountOpen: (open: boolean) => void;
@@ -168,13 +171,16 @@ export const useEditor = create<EditorState>((set, get) => ({
   reverseOpen: false,
   accountOpen: false,
   panelOpen: true,
+  sideTab: "import",
   contextMenu: null,
   holeDraft: null,
   confirm: null,
   setTool: (tool) =>
     set({
       tool,
-      panelOpen: tool === "select" ? get().panelOpen : true,
+      panelOpen: true,
+      // Modelo tab stacks timeline + properties (FluidCAD-style). Jump there when creating.
+      sideTab: tool === "select" ? get().sideTab : "timeline",
       contextMenu: null,
       ...(tool === "hole" ? {} : { holeDraft: null }),
     }),
@@ -182,11 +188,16 @@ export const useEditor = create<EditorState>((set, get) => ({
   closeContextMenu: () => set({ contextMenu: null }),
   toggleWireframe: () => set((state) => ({ wireframe: !state.wireframe })),
   setPlane: (plane) => set({ plane }),
-  setSelection: (selection) => set({ selection, panelOpen: selection ? true : get().panelOpen }),
+  setSelection: (selection) =>
+    set({
+      selection,
+      panelOpen: selection ? true : get().panelOpen,
+    }),
   setPanelOpen: (panelOpen) => set({ panelOpen }),
+  setSideTab: (sideTab) => set({ sideTab, panelOpen: true }),
   setLibraryOpen: (libraryOpen) => set({ libraryOpen }),
   setModelsOpen: (modelsOpen) => set({ modelsOpen }),
-  setReverseOpen: (reverseOpen) => set({ reverseOpen }),
+  setReverseOpen: (reverseOpen) => set({ reverseOpen, ...(reverseOpen ? { sideTab: "import" as const, panelOpen: true } : {}) }),
   setAccountOpen: (accountOpen) => set({ accountOpen }),
   reverseFromStl: (mesh) => {
     try {
@@ -203,6 +214,7 @@ export const useEditor = create<EditorState>((set, get) => ({
         selection: { kind: "feature", featureId: features[0].id },
         reverseOpen: false,
         panelOpen: true,
+        sideTab: "timeline",
       });
       get().flash(`Modelo gerado: ${analysis.summary}`, "ok");
     } catch (error) {
@@ -227,7 +239,7 @@ export const useEditor = create<EditorState>((set, get) => ({
         updatedAt: new Date().toISOString(),
         features: [...project.features.filter((item) => item.id !== featureId), ...built],
       }));
-      set({ tool: "select", selection: { kind: "feature", featureId: built[0].id }, reverseOpen: false });
+      set({ tool: "select", selection: { kind: "feature", featureId: built[0].id }, reverseOpen: false, sideTab: "timeline", panelOpen: true });
       get().flash(`Malha convertida: ${analysis.summary}`, "ok");
     } catch (error) {
       get().flash(error instanceof Error ? error.message : "Falha ao converter a malha.", "error");
@@ -252,6 +264,7 @@ export const useEditor = create<EditorState>((set, get) => ({
         selection: { kind: "feature", featureId: report.features[0].id },
         reverseOpen: false,
         panelOpen: true,
+        sideTab: "timeline",
       });
       get().flash(report.summary, "ok");
     } catch (error) {
@@ -273,6 +286,7 @@ export const useEditor = create<EditorState>((set, get) => ({
         selection: { kind: "feature", featureId: features[0].id },
         reverseOpen: false,
         panelOpen: true,
+        sideTab: "timeline",
       });
       get().flash(report.summary, "ok");
     } catch (error) {
@@ -285,7 +299,13 @@ export const useEditor = create<EditorState>((set, get) => ({
           updatedAt: new Date().toISOString(),
           features: [...project.features, ...features],
         }));
-        set({ tool: "select", selection: { kind: "feature", featureId: features[0].id }, reverseOpen: false, panelOpen: true });
+        set({
+          tool: "select",
+          selection: { kind: "feature", featureId: features[0].id },
+          reverseOpen: false,
+          panelOpen: true,
+          sideTab: "timeline",
+        });
         get().flash(`Código CAD importado (${features.length} recursos).`, "ok");
       } catch {
         get().flash(error instanceof Error ? error.message : "Código CadQuery inválido.", "error");
@@ -652,16 +672,47 @@ export const useEditor = create<EditorState>((set, get) => ({
   },
   newProject: () => {
     setLastProjectId(null);
-    set({ project: createProject(), past: [], future: [], dirty: false, selection: null, model: null, tool: "select" });
+    set({
+      project: createProject(),
+      past: [],
+      future: [],
+      dirty: false,
+      selection: null,
+      model: null,
+      tool: "select",
+      sideTab: "import",
+      panelOpen: true,
+    });
   },
   closeProject: () => {
     setLastProjectId(null);
-    set({ project: createProject(), past: [], future: [], dirty: false, selection: null, model: null, tool: "select" });
+    set({
+      project: createProject(),
+      past: [],
+      future: [],
+      dirty: false,
+      selection: null,
+      model: null,
+      tool: "select",
+      sideTab: "import",
+      panelOpen: true,
+    });
     get().flash("Projeto fechado. A cópia salva continua na biblioteca.");
   },
   openProject: (project) => {
     setLastProjectId(project.id);
-    set({ project, past: [], future: [], dirty: false, selection: null, model: null, libraryOpen: false, tool: "select" });
+    set({
+      project,
+      past: [],
+      future: [],
+      dirty: false,
+      selection: null,
+      model: null,
+      libraryOpen: false,
+      tool: "select",
+      sideTab: project.features.length > 0 ? "timeline" : "import",
+      panelOpen: true,
+    });
   },
   save: async () => {
     const project = { ...get().project, updatedAt: new Date().toISOString() };

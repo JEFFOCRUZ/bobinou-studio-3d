@@ -407,9 +407,9 @@ function sampleArc(start: [number, number], mid: [number, number], end: [number,
     return [start, mid, end];
   }
   const { cx, cy, r } = circle;
-  let a0 = Math.atan2(start[1] - cy, start[0] - cx);
-  let a1 = Math.atan2(mid[1] - cy, mid[0] - cx);
-  let a2 = Math.atan2(end[1] - cy, end[0] - cx);
+  const a0 = Math.atan2(start[1] - cy, start[0] - cx);
+  const a1 = Math.atan2(mid[1] - cy, mid[0] - cx);
+  const a2 = Math.atan2(end[1] - cy, end[0] - cx);
   // Walk a0 -> a1 -> a2 in consistent direction
   const d01 = deltaAngle(a0, a1);
   const d12 = deltaAngle(a1, a2);

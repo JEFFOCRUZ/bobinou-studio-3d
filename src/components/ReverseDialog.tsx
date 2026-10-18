@@ -70,7 +70,7 @@ export function ReverseDialog() {
         if (!next) reset();
       }}
       title="Importar STL"
-      description="BOBINOU STUDIO 3D analisa a malha e gera caixa, cilindro ou esfera paramétrica para você editar."
+      description="BOBINOU STUDIO CAD analisa a malha e gera caixa, cilindro ou esfera paramétrica para você editar."
       testId="reverse-dialog"
       wide
     >

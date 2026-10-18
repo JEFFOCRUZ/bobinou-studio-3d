@@ -735,7 +735,7 @@ function writeBinaryStl(meshes: Array<{ positions: ArrayLike<number>; indices: A
   const buffer = new ArrayBuffer(84 + triangles * 50);
   const view = new DataView(buffer);
   const bytes = new Uint8Array(buffer);
-  const header = new TextEncoder().encode("BOBINOU STUDIO 3D");
+  const header = new TextEncoder().encode("BOBINOU STUDIO CAD");
   bytes.set(header.slice(0, 80), 0);
   view.setUint32(80, triangles, true);
   let offset = 84;

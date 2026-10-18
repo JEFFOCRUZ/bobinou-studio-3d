@@ -5,12 +5,10 @@ import { getKernel } from "./cad/worker/client";
 import { AccountDialog } from "./components/AccountDialog";
 import { ContextMenu } from "./components/ContextMenu";
 import { ExportDialog } from "./components/ExportDialog";
-import { Inspector } from "./components/Inspector";
 import { LibraryDialog } from "./components/LibraryDialog";
 import { ModelsDialog } from "./components/ModelsDialog";
 import { ReverseDialog } from "./components/ReverseDialog";
-import { ReverseWorkbench } from "./components/ReverseWorkbench";
-import { ObjectTree } from "./components/ObjectTree";
+import { SideDock } from "./components/SideDock";
 import { StatusBar } from "./components/StatusBar";
 import { ToolRail } from "./components/ToolRail";
 import { TopBar } from "./components/TopBar";
@@ -32,9 +30,7 @@ export default function App() {
   const clearConfirm = useEditor((state) => state.clearConfirm);
   const panelOpen = useEditor((state) => state.panelOpen);
   const toast = useEditor((state) => state.toast);
-  const featureCount = useEditor((state) => state.project.features.length);
   const kernelBusy = useEditor((state) => state.kernel.busy || state.kernel.phase === "loading");
-  const emptyProject = featureCount === 0;
 
   useEffect(() => {
     const kernel = getKernel();
@@ -155,7 +151,7 @@ export default function App() {
   }
 
   return (
-    <div className="relative flex h-dvh flex-col overflow-hidden bg-[#eceef2] text-ink">
+    <div className="relative flex h-dvh flex-col overflow-hidden bg-canvas text-ink">
       {kernelBusy ? (
         <div className="absolute inset-x-0 top-0 z-50 h-0.5 overflow-hidden">
           <div className="progress-bar h-full w-1/3 bg-gold" />
@@ -164,53 +160,31 @@ export default function App() {
 
       <TopBar onExportStl={() => void exportStl()} onExportStep={() => void exportStep()} />
 
-      <div className="relative min-h-0 flex-1">
-        <Viewport />
-
-        <div className="pointer-events-none absolute inset-0 z-20 hidden md:block">
-          <aside className="pointer-events-auto absolute bottom-12 left-3 top-3 flex w-[220px] flex-col overflow-hidden rounded-2xl glass-panel">
-            {emptyProject ? <ReverseWorkbench /> : <ObjectTree variant="groups" />}
-          </aside>
-
-          <div className="pointer-events-auto absolute bottom-12 left-[240px] top-3 flex w-[196px] flex-col">
-            <ToolRail />
-          </div>
-
-          <aside
-            className={cn(
-              "pointer-events-auto absolute bottom-12 right-3 top-3 flex w-[300px] flex-col overflow-hidden rounded-2xl glass-panel",
-              panelOpen ? "flex" : "hidden",
-            )}
-          >
-            <Inspector />
-            {!emptyProject ? <ObjectTree variant="history" /> : null}
-          </aside>
+      {/* FluidCAD-style docked shell: tools | viewport | side dock */}
+      <div className="relative flex min-h-0 flex-1">
+        <div className="hidden md:flex">
+          <ToolRail />
         </div>
 
-        <div className="md:hidden">
-          {emptyProject ? (
-            <aside className="absolute inset-x-2 top-2 z-20 max-h-[42%] overflow-hidden rounded-2xl glass-panel">
-              <ReverseWorkbench />
-            </aside>
-          ) : null}
-          <div className="absolute inset-x-0 bottom-8 z-20 px-2">
+        <div className="relative min-w-0 flex-1">
+          <Viewport />
+          <div className="md:hidden absolute inset-x-0 bottom-0 z-20 px-2 pb-2">
             <ToolRail horizontal />
           </div>
-          <aside
-            className={cn(
-              "absolute inset-y-2 right-2 z-30 flex w-[min(100%-1rem,300px)] flex-col overflow-hidden rounded-2xl glass-panel",
-              panelOpen ? "flex" : "hidden",
-            )}
-          >
-            <Inspector />
-            {!emptyProject ? <ObjectTree variant="history" /> : null}
-          </aside>
         </div>
 
-        <div className="absolute inset-x-0 bottom-0 z-20">
-          <StatusBar />
+        <div
+          className={cn(
+            "z-20 flex shrink-0 flex-col bg-panel",
+            panelOpen ? "flex" : "hidden",
+            "absolute inset-y-0 right-0 w-[min(100%,320px)] shadow-xl md:static md:w-[300px] md:shadow-none",
+          )}
+        >
+          <SideDock />
         </div>
       </div>
+
+      <StatusBar />
 
       <ContextMenu />
       <LibraryDialog />
@@ -239,12 +213,12 @@ export default function App() {
         <div
           data-testid="toast"
           className={cn(
-            "toast-enter fixed bottom-14 left-1/2 z-40 max-w-md -translate-x-1/2 rounded-2xl border px-3.5 py-2.5 text-sm shadow-xl backdrop-blur-md",
+            "toast-enter fixed bottom-12 left-1/2 z-40 max-w-md -translate-x-1/2 rounded-xl border px-3.5 py-2.5 text-sm shadow-lg",
             toast.tone === "error"
-              ? "border-danger/40 bg-white/95 text-danger"
+              ? "border-danger/40 bg-white text-danger"
               : toast.tone === "ok"
-                ? "border-gold/30 bg-white/95 text-gold-dim"
-                : "border-line bg-white/95 text-ink",
+                ? "border-gold/30 bg-white text-gold-dim"
+                : "border-line bg-white text-ink",
           )}
         >
           {toast.message}

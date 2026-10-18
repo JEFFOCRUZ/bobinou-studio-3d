@@ -1,4 +1,4 @@
-BOBINOU STUDIO 3D usa o kernel Open CASCADE Technology por meio do pacote
+BOBINOU STUDIO CAD usa o kernel Open CASCADE Technology por meio do pacote
 replicad-opencascadejs, distribuído sob a licença LGPL-2.1.
 
 O arquivo WebAssembly é carregado em separado pelo navegador. O código-fonte

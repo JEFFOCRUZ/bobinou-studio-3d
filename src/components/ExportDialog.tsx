@@ -13,7 +13,7 @@ export function ExportDialog({ report, onClose }: { report: StlReport | null; on
           <Row label="Volume da malha" value={`${formatFixed(report.meshVolume, 2)} mm³`} />
           <Row label="Integridade" value={report.watertight ? "Malha fechada" : `Malha aberta (${report.openEdges} arestas)`} />
           <p className="pt-2 text-xs leading-relaxed text-muted">
-            O arquivo usa milímetros. No fatiador, confirme a unidade antes de imprimir. O cabeçalho identifica o BOBINOU STUDIO 3D.
+            O arquivo usa milímetros. No fatiador, confirme a unidade antes de imprimir. O cabeçalho identifica o BOBINOU STUDIO CAD.
           </p>
         </div>
       ) : null}

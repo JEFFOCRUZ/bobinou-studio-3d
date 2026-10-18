@@ -188,14 +188,14 @@ export function Viewport() {
         </div>
       ) : null}
 
-      <div className="absolute right-[320px] top-3 z-10 flex flex-col items-end gap-2 max-md:right-3">
-        <div className="flex flex-col gap-0.5 rounded-2xl glass-panel p-1">
+      <div className="absolute right-3 top-3 z-10 flex flex-col items-end gap-2">
+        <div className="flex flex-col gap-0.5 rounded-xl border border-line bg-panel/95 p-1 shadow-float">
           <ViewButton testId="view-iso" label="Iso" title="Vista isométrica" onClick={() => apiRef.current?.setView("iso")} />
           <ViewButton testId="view-front" label="Frente" title="Vista frontal" onClick={() => apiRef.current?.setView("front")} />
           <ViewButton testId="view-top" label="Topo" title="Vista superior" onClick={() => apiRef.current?.setView("top")} />
           <ViewButton testId="view-right" label="Lateral" title="Vista lateral" onClick={() => apiRef.current?.setView("right")} />
         </div>
-        <div className="flex flex-col gap-0.5 rounded-2xl glass-panel p-1">
+        <div className="flex flex-col gap-0.5 rounded-xl border border-line bg-panel/95 p-1 shadow-float">
           <ViewButton testId="view-fit" label="Ajustar" title="Enquadrar" onClick={() => apiRef.current?.fit(model?.bbox ?? null)} />
           <ViewButton testId="view-wire" label={wireframe ? "Sólido" : "Sombreado"} title="Alternar aramado" onClick={() => useEditor.getState().toggleWireframe()} />
           <ViewButton
@@ -212,7 +212,7 @@ export function Viewport() {
             testId="open-reverse-viewport"
             label="Importar STL"
             title="Importar STL e gerar modelo editável"
-            onClick={() => useEditor.getState().setReverseOpen(true)}
+            onClick={() => useEditor.getState().setSideTab("import")}
           />
           <ViewButton
             testId="open-models-viewport"
@@ -221,13 +221,13 @@ export function Viewport() {
             onClick={() => useEditor.getState().setModelsOpen(true)}
           />
         </div>
-        <div className="rounded-2xl glass-panel px-2.5 py-1.5 text-[10px] uppercase tracking-[0.12em] text-muted">
+        <div className="rounded-xl border border-line bg-panel/95 px-2.5 py-1.5 text-[10px] uppercase tracking-[0.12em] text-muted shadow-float">
           1 mm · <span className="text-ink">{plane}</span>
         </div>
       </div>
 
       {!contextHint ? (
-        <div className="absolute bottom-12 left-[448px] z-10 flex flex-wrap items-center gap-0.5 rounded-2xl glass-panel p-1 max-md:left-3">
+        <div className="absolute bottom-3 left-3 z-10 flex max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-0.5 rounded-xl border border-line bg-panel/95 p-1 shadow-float max-md:bottom-14">
           <ViewButton
             testId="start-sketch"
             label="Novo esboço"
@@ -257,18 +257,14 @@ export function Viewport() {
       ) : null}
 
       {kernel.phase === "ready" && (model?.bodies.length ?? 0) === 0 && !isDrawing(tool) && tool === "select" ? (
-        <div className="pointer-events-none absolute left-1/2 top-1/2 w-[min(100%-2rem,28rem)] -translate-x-1/2 -translate-y-1/2 text-center max-md:top-[42%]">
-          <div className="rounded-2xl glass-panel px-6 py-5">
-            <p className="text-[11px] font-semibold tracking-[0.18em] text-gold">BOBINOU STUDIO 3D</p>
-            <p className="mt-2 text-base font-semibold text-ink">De scan a modelo editável</p>
+        <div className="pointer-events-none absolute left-1/2 top-1/2 w-[min(100%-2rem,26rem)] -translate-x-1/2 -translate-y-1/2 text-center max-md:top-[38%]">
+          <div className="rounded-xl border border-line bg-panel/95 px-6 py-5 shadow-float">
+            <p className="text-[11px] font-semibold tracking-[0.16em] text-gold">BOBINOU STUDIO CAD</p>
+            <p className="mt-2 text-base font-semibold text-ink">Comece pelo modelo</p>
             <p className="mt-1.5 text-xs leading-relaxed text-muted">
-              Importe um <span className="font-medium text-ink">STL</span> no painel Modelador à esquerda.
-              O studio gera caixa, cilindro ou esfera paramétrica — depois você edita furo, extrusão e medidas.
-            </p>
-            <p className="mt-3 text-[11px] text-muted">
-              Ou desenhe do zero com{" "}
-              <kbd className="rounded border border-line bg-white px-1 font-mono text-[10px]">R</kbd> e{" "}
-              <kbd className="rounded border border-line bg-white px-1 font-mono text-[10px]">E</kbd>.
+              Use a aba <span className="font-medium text-ink">Importar</span> à direita para um STL,
+              ou desenhe com <kbd className="rounded border border-line bg-elevated px-1 font-mono text-[10px]">R</kbd>{" "}
+              e extruda com <kbd className="rounded border border-line bg-elevated px-1 font-mono text-[10px]">E</kbd>.
             </p>
           </div>
         </div>

@@ -30,7 +30,7 @@ export function StatusBar() {
           : "Pronto";
 
   return (
-    <footer className="flex h-8 items-center gap-3 border-t border-black/5 bg-white/75 px-3 font-mono text-[11px] text-muted backdrop-blur-md">
+    <footer className="flex h-8 items-center gap-3 border-t border-line bg-panel px-3 font-mono text-[11px] text-muted">
       <span data-testid="status-kernel" className="inline-flex items-center gap-1.5">
         {kernel.busy || kernel.phase === "loading" ? (
           <LoaderCircle className="size-3 animate-spin text-gold" />

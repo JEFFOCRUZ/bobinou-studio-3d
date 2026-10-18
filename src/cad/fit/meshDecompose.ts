@@ -54,10 +54,14 @@ export function decomposeMeshToPrimitives(
   const features = featuresFromFits(fits, name);
   const code = cadCodeFromFits(fits);
   const covered = fits.length;
+  const holeCount = fits.filter((f) => f.role === "subtract").length;
+  const addKinds = fits.filter((f) => f.role === "add").map((f) => f.kind);
   const summary =
     fits.length === 0
       ? "Nenhum primitivo confiável — tente Gerar editável simples."
-      : `Fit: ${fits.length} primitivo(s) em ${regions.length} região(ões) — ${fits.map((f) => f.kind).join(", ")}.`;
+      : holeCount > 0 && addKinds.includes("box")
+        ? `Placa + ${holeCount} furo(s) · ${regions.length} regiões (estilo reverse paramétrico).`
+        : `Fit: ${fits.length} primitivo(s) em ${regions.length} região(ões) — ${fits.map((f) => f.kind).join(", ")}.`;
 
   return {
     fits,

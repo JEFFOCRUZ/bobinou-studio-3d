@@ -1,5 +1,4 @@
 import {
-  ChevronDown,
   FolderOpen,
   HardDriveDownload,
   LayoutTemplate,
@@ -36,7 +35,7 @@ export function TopBar({
   const closeProject = useEditor((state) => state.closeProject);
   const setLibraryOpen = useEditor((state) => state.setLibraryOpen);
   const setModelsOpen = useEditor((state) => state.setModelsOpen);
-  const setReverseOpen = useEditor((state) => state.setReverseOpen);
+  const setSideTab = useEditor((state) => state.setSideTab);
   const setAccountOpen = useEditor((state) => state.setAccountOpen);
   const setPanelOpen = useEditor((state) => state.setPanelOpen);
   const panelOpen = useEditor((state) => state.panelOpen);
@@ -48,38 +47,20 @@ export function TopBar({
   const objRef = useRef<HTMLInputElement>(null);
 
   return (
-    <header className="relative z-30 flex h-12 shrink-0 items-center gap-1 border-b border-black/5 bg-white/85 px-3 backdrop-blur-xl">
+    <header className="relative z-30 flex h-11 shrink-0 items-center gap-1 border-b border-line bg-panel px-2.5">
       <Logo />
       <div className="mx-1 hidden h-5 w-px bg-line sm:block" />
 
-      <label className="flex min-w-0 items-center gap-1 rounded-lg px-1.5 py-1 hover:bg-black/[0.03]">
+      <label className="flex min-w-0 items-center gap-1.5 rounded-lg px-1.5 py-1 hover:bg-elevated">
         <input
           data-testid="project-name"
           aria-label="Nome do projeto"
           value={name}
           onChange={(event) => rename(event.target.value)}
-          className="min-w-0 max-w-36 truncate bg-transparent text-sm font-medium text-ink outline-none"
+          className="min-w-0 max-w-40 truncate bg-transparent text-sm font-medium text-ink outline-none"
         />
-        <ChevronDown className="size-3.5 shrink-0 text-muted" />
-        {dirty ? <span className="ml-1 size-1.5 rounded-full bg-gold" title="Alterado" /> : null}
+        {dirty ? <span className="size-1.5 shrink-0 rounded-full bg-gold" title="Alterado" /> : null}
       </label>
-
-      <nav className="ml-1 hidden items-center gap-0.5 text-[13px] text-muted lg:flex">
-        <MenuLabel>Arquivo</MenuLabel>
-        <MenuLabel>Editar</MenuLabel>
-        <button type="button" className="rounded-lg px-2 py-1 hover:bg-black/[0.04] hover:text-ink" onClick={() => setModelsOpen(true)}>
-          Item
-        </button>
-        <MenuLabel>Visualização</MenuLabel>
-        <MenuLabel>Ajuda</MenuLabel>
-      </nav>
-
-      <div className="mx-auto hidden items-center gap-2 rounded-full bg-elevated/80 px-3 py-1 text-xs text-muted xl:flex">
-        <span>STL → sólido editável</span>
-        <button type="button" className="font-medium text-gold hover:text-gold-dim" onClick={() => setReverseOpen(true)}>
-          Importar scan
-        </button>
-      </div>
 
       <div className="ml-auto flex items-center gap-0.5 sm:gap-1">
         <ToolbarGroup>
@@ -97,13 +78,19 @@ export function TopBar({
           <Button size="sm" variant="ghost" data-testid="new-project" title="Novo projeto" onClick={() => guardUnsaved(newProject)}>
             Novo
           </Button>
-          <Button size="sm" variant="gold" data-testid="open-reverse" title="Importar STL e gerar modelo editável" onClick={() => setReverseOpen(true)}>
+          <Button
+            size="sm"
+            variant="gold"
+            data-testid="open-reverse"
+            title="Importar STL e gerar modelo editável"
+            onClick={() => setSideTab("import")}
+          >
             <Upload className="size-4" />
             <span className="hidden md:inline">Importar STL</span>
           </Button>
-          <Button size="sm" variant="ghost" data-testid="open-models" title="Modelos prontos para personalizar" onClick={() => setModelsOpen(true)}>
+          <Button size="sm" variant="ghost" data-testid="open-models" title="Modelos prontos" onClick={() => setModelsOpen(true)}>
             <LayoutTemplate className="size-4" />
-            <span className="hidden md:inline">Modelos</span>
+            <span className="hidden lg:inline">Modelos</span>
           </Button>
           <Button size="sm" variant="ghost" data-testid="open-library" title="Biblioteca local" onClick={() => setLibraryOpen(true)}>
             <FolderOpen className="size-4" />
@@ -132,7 +119,7 @@ export function TopBar({
                   const project = parseProjectFile(text);
                   guardUnsaved(() => {
                     openProject(project);
-                    flash(`Projeto “${project.name}” aberto do computador.`, "ok");
+                    flash(`Projeto “${project.name}” aberto.`, "ok");
                   });
                 } catch (error) {
                   flash(error instanceof Error ? error.message : "Não foi possível abrir o arquivo.", "error");
@@ -179,16 +166,19 @@ export function TopBar({
         <Button size="icon" variant="ghost" aria-label="Conta" title="Conta e nuvem" onClick={() => setAccountOpen(true)}>
           <UserRound className="size-4" />
         </Button>
-        <Button size="icon" variant="ghost" className="md:hidden" aria-label="Painel" title="História" onClick={() => setPanelOpen(!panelOpen)}>
+        <Button
+          size="icon"
+          variant="ghost"
+          className="lg:hidden"
+          aria-label="Painel"
+          title="Painel lateral"
+          onClick={() => setPanelOpen(!panelOpen)}
+        >
           <PanelRight className="size-4" />
         </Button>
       </div>
     </header>
   );
-}
-
-function MenuLabel({ children }: { children: ReactNode }) {
-  return <span className="cursor-default rounded-lg px-2 py-1">{children}</span>;
 }
 
 function ToolbarGroup({ children }: { children: ReactNode }) {

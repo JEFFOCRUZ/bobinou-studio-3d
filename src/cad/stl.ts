@@ -17,7 +17,7 @@ export function analyzeSTL(data: Uint8Array): StlReport {
   return report(triangles.format, triangles.vertices);
 }
 
-export function stampStlHeader(data: Uint8Array, label = "BOBINOU STUDIO 3D units=mm"): Uint8Array {
+export function stampStlHeader(data: Uint8Array, label = "BOBINOU STUDIO CAD units=mm"): Uint8Array {
   if (data.length < 84) return data;
   const copy = new Uint8Array(data);
   copy.fill(0, 0, 80);

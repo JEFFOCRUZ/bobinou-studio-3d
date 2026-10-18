@@ -243,7 +243,7 @@ function featuresFromPlate(
   const points = holes.map((hole) => `(${round1(hole.x)}, ${round1(hole.y)})`).join(", ");
   const code = [
     "import cadquery as cq",
-    `# BOBINOU STUDIO 3D — reconstrução local (estilo CAD-Recode)`,
+    `# BOBINOU STUDIO CAD — reconstrução local (estilo CAD-Recode)`,
     `r = (cq.Workplane("XY", origin=(${cx}, ${cy}, ${round1(min[2])}))`,
     `      .rect(${w}, ${d})`,
     `      .extrude(${h})`,
