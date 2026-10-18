@@ -1,9 +1,10 @@
-import { LoaderCircle } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { BoxSelect, Eye, Grid3x3, LoaderCircle, Maximize2, Square } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { sketchPreview } from "../cad/preview";
 import { sketchEdgesFromEntities } from "../cad/snap";
 import { latestPullSketch } from "../cad/sketch";
 import type { PlaneId, Tool } from "../cad/types";
+import { FeatureDialog } from "../components/FeatureDialog";
 import { cn } from "../lib/cn";
 import { toolHint } from "../lib/toolsMeta";
 import { useEditor } from "../store/editor";
@@ -202,38 +203,49 @@ export function Viewport() {
       ) : null}
 
       {contextHint ? (
-        <div className="absolute left-1/2 top-3 z-10 w-[min(100%-2rem,22rem)] -translate-x-1/2 max-md:left-3 max-md:translate-x-0">
-          <div className="rounded-2xl glass-panel px-3 py-2 text-xs leading-relaxed text-ink">
-            <div className="mb-0.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-gold">Comando</div>
+        <div className="absolute left-1/2 top-3 z-10 w-[min(100%-2rem,20rem)] -translate-x-1/2 max-md:left-3 max-md:translate-x-0">
+          <div className="rounded-xl border border-line bg-panel/95 px-3 py-2 text-xs leading-relaxed text-ink shadow-float">
+            <div className="mb-0.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-gold">Mesa</div>
             {contextHint}
           </div>
         </div>
       ) : null}
 
-      <div className="absolute right-3 top-3 z-10 flex flex-col items-end gap-2">
-        <div className="flex flex-col gap-0.5 rounded-xl border border-line bg-panel/95 p-1 shadow-float">
+      {/* FluidCAD-style viewport chrome: views + camera, top-right */}
+      <div className="absolute right-3 top-3 z-10 flex flex-col items-end gap-1.5">
+        <div className="flex gap-0.5 rounded-xl border border-line bg-panel/95 p-1 shadow-float">
           <ViewButton testId="view-iso" label="Iso" title="Vista isométrica" onClick={() => apiRef.current?.setView("iso")} />
-          <ViewButton testId="view-front" label="Frente" title="Vista frontal" onClick={() => apiRef.current?.setView("front")} />
-          <ViewButton testId="view-top" label="Topo" title="Vista superior" onClick={() => apiRef.current?.setView("top")} />
-          <ViewButton testId="view-right" label="Lateral" title="Vista lateral" onClick={() => apiRef.current?.setView("right")} />
+          <ViewButton testId="view-front" label="F" title="Frente" onClick={() => apiRef.current?.setView("front")} />
+          <ViewButton testId="view-top" label="T" title="Topo" onClick={() => apiRef.current?.setView("top")} />
+          <ViewButton testId="view-right" label="L" title="Lateral" onClick={() => apiRef.current?.setView("right")} />
         </div>
-        <div className="flex flex-col gap-0.5 rounded-xl border border-line bg-panel/95 p-1 shadow-float">
-          <ViewButton testId="view-fit" label="Ajustar" title="Enquadrar" onClick={() => apiRef.current?.fit(model?.bbox ?? null)} />
-          <ViewButton testId="view-wire" label={wireframe ? "Sólido" : "Sombreado"} title="Alternar aramado" onClick={() => useEditor.getState().toggleWireframe()} />
-          <ViewButton
+        <div className="flex gap-0.5 rounded-xl border border-line bg-panel/95 p-1 shadow-float">
+          <IconView
+            testId="view-fit"
+            title="Enquadrar modelo"
+            onClick={() => apiRef.current?.fit(model?.bbox ?? null)}
+            icon={<Maximize2 className="size-3.5" />}
+          />
+          <IconView
+            testId="view-wire"
+            title={wireframe ? "Sólido" : "Aramado"}
+            onClick={() => useEditor.getState().toggleWireframe()}
+            icon={wireframe ? <BoxSelect className="size-3.5" /> : <Square className="size-3.5" />}
+          />
+          <IconView
             testId="view-ortho"
-            label={ortho ? "Persp." : "Ortho"}
-            title="Alternar projeção"
+            title={ortho ? "Perspectiva" : "Ortográfica"}
             onClick={() => {
               const next = !ortho;
               setOrtho(next);
               apiRef.current?.setOrtho(next);
             }}
+            icon={<Grid3x3 className="size-3.5" />}
           />
-          <ViewButton
+          <IconView
             testId="view-section"
-            label={sectionHeight != null ? "Seção off" : "Seção"}
-            title="Plano de seção em Z"
+            title={sectionHeight != null ? "Desligar seção" : "Seção Z"}
+            active={sectionHeight != null}
             onClick={() => {
               const editor = useEditor.getState();
               if (editor.sectionHeight != null) {
@@ -243,64 +255,63 @@ export function Viewport() {
               const mid = model?.bbox ? (model.bbox.min[2] + model.bbox.max[2]) / 2 : 5;
               editor.setSectionHeight(Math.round(mid * 10) / 10);
             }}
+            icon={<Eye className="size-3.5" />}
           />
           <ViewButton
             testId="view-opacity"
-            label={bodyOpacity < 0.99 ? "Opaco" : "Transp."}
-            title="Transparência do sólido"
+            label={bodyOpacity < 0.99 ? "Opaco" : "α"}
+            title="Transparência"
             onClick={() => {
               const editor = useEditor.getState();
               editor.setBodyOpacity(editor.bodyOpacity < 0.99 ? 1 : 0.45);
             }}
           />
-          <ViewButton
-            testId="open-reverse-viewport"
-            label="Importar STL"
-            title="Importar STL e gerar modelo editável"
-            onClick={() => useEditor.getState().setSideTab("import")}
-          />
-          <ViewButton
-            testId="open-models-viewport"
-            label="Modelos"
-            title="Biblioteca de modelos"
-            onClick={() => useEditor.getState().setModelsOpen(true)}
-          />
         </div>
-        <div className="rounded-xl border border-line bg-panel/95 px-2.5 py-1.5 text-[10px] uppercase tracking-[0.12em] text-muted shadow-float">
+        <div className="rounded-lg border border-line bg-panel/95 px-2 py-1 text-[10px] uppercase tracking-[0.1em] text-muted shadow-float">
           snap · <span className="text-ink">{plane}</span>
           {sectionHeight != null ? <span className="ml-1 text-gold">Z={sectionHeight}</span> : null}
         </div>
       </div>
 
-      {!contextHint ? (
-        <div className="absolute bottom-3 left-3 z-10 flex max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-0.5 rounded-xl border border-line bg-panel/95 p-1 shadow-float max-md:bottom-14">
-          <ViewButton
-            testId="start-sketch"
-            label="Novo esboço"
-            title="Abrir esboço (R)"
-            onClick={() => {
-              useEditor.getState().setTool("rectangle");
-              useEditor.getState().flash("Ferramenta retângulo ativa. Arraste na grade ou preencha as medidas.");
-            }}
-          />
-          <ViewButton
-            testId="finish-sketch"
-            label="Concluir esboço"
-            title="Concluir esboço e extrudar (E)"
-            onClick={() => useEditor.getState().finishSketch()}
-          />
-          <ViewButton testId="start-text" label="Texto" title="Texto (T)" onClick={() => useEditor.getState().setTool("text")} />
-          <ViewButton testId="start-edge" label="Bordas" title="Arredondar aresta (F)" onClick={() => useEditor.getState().setTool("fillet")} />
-          <ViewButton testId="template-keychain" label="Chaveiro" onClick={() => void useEditor.getState().applyTemplate("keychain")} />
-          <ViewButton testId="template-pacifico" label="Pacifico" onClick={() => void useEditor.getState().applyTemplate("pacifico")} />
-          <ViewButton
-            testId="template-chaveiro-personalizado"
-            label="Chaveiro 3MF"
-            onClick={() => void useEditor.getState().applyTemplate("chaveiro-personalizado")}
-          />
-          <ViewButton testId="template-frame" label="Quadro" onClick={() => void useEditor.getState().applyTemplate("frame")} />
+      {/* Quick actions — left of modeling table (templates live in Modelos) */}
+      {!contextHint && tool === "select" ? (
+        <div className="absolute bottom-3 left-3 z-10 flex flex-col gap-1 max-md:bottom-16">
+          <div className="flex flex-wrap gap-0.5 rounded-xl border border-line bg-panel/95 p-1 shadow-float">
+            <ViewButton
+              testId="start-sketch"
+              label="Esboço"
+              title="Novo esboço (R)"
+              onClick={() => {
+                useEditor.getState().setTool("rectangle");
+                useEditor.getState().flash("Esboço: arraste na mesa ou use o painel sob o gizmo.");
+              }}
+            />
+            <ViewButton
+              testId="finish-sketch"
+              label="Extrudir"
+              title="Concluir esboço (E)"
+              onClick={() => useEditor.getState().finishSketch()}
+            />
+            <ViewButton testId="start-edge" label="Filete" title="Arredondar (F)" onClick={() => useEditor.getState().setTool("fillet")} />
+            <ViewButton
+              testId="open-models-viewport"
+              label="Modelos"
+              title="Biblioteca"
+              onClick={() => useEditor.getState().setModelsOpen(true)}
+            />
+            <ViewButton
+              testId="open-reverse-viewport"
+              label="STL"
+              title="Importar STL"
+              onClick={() => useEditor.getState().setSideTab("import")}
+            />
+          </div>
+          <p className="px-1 text-[10px] text-muted">Selecione o sólido → setas X/Y/Z para mover · arco para girar</p>
         </div>
       ) : null}
+
+      {/* FluidCAD: feature params dock under the gizmo / modeling table */}
+      <FeatureDialog />
 
       {kernel.phase === "ready" && (model?.bodies.length ?? 0) === 0 && !isDrawing(tool) && tool === "select" ? (
         <div className="pointer-events-none absolute left-1/2 top-1/2 w-[min(100%-2rem,26rem)] -translate-x-1/2 -translate-y-1/2 text-center max-md:top-[38%]">
@@ -363,11 +374,41 @@ function ViewButton({
       title={title ?? label}
       onClick={onClick}
       className={cn(
-        "h-7 rounded-xl border border-transparent px-2.5 text-[11px] text-ink transition-colors",
+        "h-7 rounded-lg border border-transparent px-2 text-[11px] text-ink transition-colors",
         "hover:bg-gold/10 hover:text-gold-dim",
       )}
     >
       {label}
+    </button>
+  );
+}
+
+function IconView({
+  testId,
+  title,
+  onClick,
+  icon,
+  active = false,
+}: {
+  testId: string;
+  title: string;
+  onClick: () => void;
+  icon: ReactNode;
+  active?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      data-testid={testId}
+      title={title}
+      aria-label={title}
+      onClick={onClick}
+      className={cn(
+        "flex size-7 items-center justify-center rounded-lg transition-colors",
+        active ? "bg-gold/15 text-gold-dim" : "text-ink hover:bg-gold/10 hover:text-gold-dim",
+      )}
+    >
+      {icon}
     </button>
   );
 }

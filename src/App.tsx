@@ -184,15 +184,15 @@ export default function App() {
         onExport3mf={() => void export3mf()}
       />
 
-      {/* FluidCAD-style docked shell: tools | viewport | side dock */}
+      {/* FluidCAD shell: labelled tool rail | modeling table | history/properties dock */}
       <div className="relative flex min-h-0 flex-1">
         <div className="hidden md:flex">
           <ToolRail />
         </div>
 
-        <div className="relative min-w-0 flex-1">
+        <div className="relative min-w-0 flex-1 bg-[#e8eaed]" data-testid="modeling-table">
           <Viewport />
-          <div className="md:hidden absolute inset-x-0 bottom-0 z-20 px-2 pb-2">
+          <div className="absolute inset-x-0 bottom-0 z-20 px-2 pb-2 md:hidden">
             <ToolRail horizontal />
           </div>
         </div>
@@ -201,7 +201,7 @@ export default function App() {
           className={cn(
             "z-20 flex shrink-0 flex-col bg-panel",
             panelOpen ? "flex" : "hidden",
-            "absolute inset-y-0 right-0 w-[min(100%,320px)] shadow-xl md:static md:w-[300px] md:shadow-none",
+            "absolute inset-y-0 right-0 w-[min(100%,340px)] shadow-xl md:static md:w-[312px] md:shadow-none",
           )}
         >
           <SideDock />

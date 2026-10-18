@@ -13,20 +13,27 @@ const noErrors: FeatureError[] = [];
 import { CreatePanel } from "./CreatePanel";
 import { NumberField } from "./Field";
 
-export function Inspector() {
+/** Properties inspector for the side dock. Create commands live in FeatureDialog (under gizmo). */
+export function Inspector({ mode = "auto" }: { mode?: "auto" | "properties" }) {
   const tool = useEditor((state) => state.tool);
   const selection = useEditor((state) => state.selection);
   const project = useEditor((state) => state.project);
-  const creating = tool !== "select" && tool !== "fuse" && tool !== "cut";
+  const creating = mode !== "properties" && tool !== "select" && tool !== "fuse" && tool !== "cut";
 
   return (
     <section className="flex min-h-0 flex-1 flex-col">
       <div className="flex items-center justify-between border-b border-line/70 px-3 py-2.5">
         <div>
           <h2 className="text-[13px] font-semibold text-ink">{creating ? "Comando" : "Propriedades"}</h2>
-          <p className="mt-0.5 text-[11px] text-muted">{creating ? "Parâmetros do recurso" : "Edição da seleção"}</p>
+          <p className="mt-0.5 text-[11px] text-muted">
+            {creating ? "Parâmetros do recurso" : "Medidas da seleção · setas no viewport para mover"}
+          </p>
         </div>
-        {creating ? <span className="text-[10px] text-muted">Esc</span> : <span className="rounded-lg border border-line px-2 py-1 text-[11px] text-muted">Selecionar</span>}
+        {creating ? (
+          <span className="text-[10px] text-muted">Esc</span>
+        ) : (
+          <span className="rounded-lg border border-line px-2 py-1 text-[11px] text-muted">Selecionar</span>
+        )}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto p-3 scrollbar-thin">
         {creating ? <CreatePanel key={tool} tool={tool} /> : <SelectionProperties />}

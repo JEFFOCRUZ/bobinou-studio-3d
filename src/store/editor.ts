@@ -209,8 +209,8 @@ export const useEditor = create<EditorState>((set, get) => ({
     set({
       tool,
       panelOpen: true,
-      // Modelo tab stacks timeline + properties (FluidCAD-style). Jump there when creating.
-      sideTab: tool === "select" ? get().sideTab : "timeline",
+      // Keep history dock visible; create params open under the viewport gizmo.
+      sideTab: tool === "select" ? get().sideTab : get().sideTab === "import" ? "timeline" : get().sideTab,
       contextMenu: null,
       ...(tool === "hole" ? {} : { holeDraft: null }),
     }),

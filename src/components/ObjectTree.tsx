@@ -14,8 +14,13 @@ export function ObjectTree({ variant = "history" }: { variant?: "groups" | "hist
   const removeSelection = useEditor((state) => state.removeSelection);
   const setTool = useEditor((state) => state.setTool);
   const setSideTab = useEditor((state) => state.setSideTab);
-  const title = variant === "groups" ? "Grupos" : "História de recursos";
-  const subtitle = variant === "groups" ? "Todos os itens" : `${features.length} passo${features.length === 1 ? "" : "s"}`;
+  const title = variant === "groups" ? "Grupos" : "História";
+  const subtitle =
+    variant === "groups"
+      ? "Todos os itens"
+      : features.length === 0
+        ? "Vazia — desenhe ou importe"
+        : `${features.length} passo${features.length === 1 ? "" : "s"} · clique para editar`;
 
   return (
     <section className="flex h-full min-h-0 flex-col" data-testid="feature-timeline">
