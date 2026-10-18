@@ -1,22 +1,24 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import { MousePointer2 } from "lucide-react";
 import { cn } from "../lib/cn";
 import { TOOL_BY_ID, TOOL_GROUPS } from "../lib/toolsMeta";
 import { useEditor } from "../store/editor";
 
-/** FluidCAD-style vertical strip: ~32px icons with short labels under each tool. */
+/** Clean FluidCAD-style strip: icons with readable labels, no clipped footer. */
 export function ToolRail({ horizontal = false }: { horizontal?: boolean }) {
   const tool = useEditor((state) => state.tool);
   const setTool = useEditor((state) => state.setTool);
   const booleanOp = useEditor((state) => state.booleanOp);
-  const [hint, setHint] = useState(TOOL_BY_ID.select.hint);
 
-  const flat = useMemo(() => TOOL_GROUPS.flatMap((group) => group.tools), []);
+  const flat = useMemo(
+    () =>
+      TOOL_GROUPS.flatMap((group) => group.tools).filter((item) => !HIDDEN.has(item.id)),
+    [],
+  );
 
   function activate(id: (typeof flat)[number]["id"]) {
     if (id === "fuse" || id === "cut") booleanOp(id);
     else setTool(id);
-    setHint(TOOL_BY_ID[id]?.hint ?? "");
   }
 
   if (horizontal) {
@@ -57,61 +59,63 @@ export function ToolRail({ horizontal = false }: { horizontal?: boolean }) {
 
   return (
     <nav
-      className="flex h-full w-[4.25rem] shrink-0 flex-col border-r border-line bg-panel"
+      className="flex h-full w-16 shrink-0 flex-col border-r border-line bg-panel"
       aria-label="Ferramentas"
       data-testid="tool-rail"
     >
-      <div className="flex flex-col items-center gap-0.5 border-b border-line py-2">
+      <div className="flex flex-col items-center border-b border-line py-2">
         <IconBtn
           active={tool === "select"}
           label="Sel."
-          fullLabel="Selecionar"
+          fullLabel={TOOL_BY_ID.select.hint}
           shortcut="V"
           testId="tool-select"
           onClick={() => activate("select")}
-          onHover={() => setHint(TOOL_BY_ID.select.hint)}
-          icon={<MousePointer2 className="size-[18px]" />}
+          icon={<MousePointer2 className="size-5" />}
         />
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto py-1 scrollbar-thin">
-        {TOOL_GROUPS.map((group) => (
-          <div key={group.id} className="mb-1.5 flex flex-col items-center gap-0.5 px-1">
-            <span className="mb-0.5 mt-1 w-full truncate px-0.5 text-center text-[8px] font-semibold uppercase tracking-[0.1em] text-muted/75">
-              {groupShort(group.title)}
-            </span>
-            {group.tools.map((item) => {
-              const Icon = item.icon;
-              return (
-                <IconBtn
-                  key={item.id}
-                  active={tool === item.id}
-                  label={shortLabel(item.label)}
-                  fullLabel={item.label}
-                  shortcut={item.shortcut}
-                  testId={`tool-${item.id}`}
-                  onClick={() => activate(item.id)}
-                  onHover={() => setHint(item.hint)}
-                  icon={<Icon className="size-[18px]" />}
-                />
-              );
-            })}
-          </div>
-        ))}
-      </div>
-
-      <div className="shrink-0 border-t border-line px-1.5 py-2">
-        <p className="line-clamp-5 text-[9px] leading-snug text-muted">{hint}</p>
+      <div className="min-h-0 flex-1 overflow-y-auto py-2 scrollbar-thin">
+        {TOOL_GROUPS.map((group) => {
+          const tools = group.tools.filter((item) => !HIDDEN.has(item.id));
+          if (tools.length === 0) return null;
+          return (
+            <div key={group.id} className="mb-2 flex flex-col items-center gap-1 px-1">
+              <span className="w-full px-1 text-center text-[9px] font-semibold uppercase tracking-[0.12em] text-muted">
+                {groupShort(group.title)}
+              </span>
+              {tools.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <IconBtn
+                    key={item.id}
+                    active={tool === item.id}
+                    label={shortLabel(item.label)}
+                    fullLabel={`${item.label}${item.shortcut ? ` (${item.shortcut})` : ""} — ${item.hint}`}
+                    shortcut={item.shortcut}
+                    testId={`tool-${item.id}`}
+                    onClick={() => activate(item.id)}
+                    icon={<Icon className="size-5" />}
+                  />
+                );
+              })}
+            </div>
+          );
+        })}
       </div>
     </nav>
   );
 }
 
+/** Hide niche tools from the rail to reduce clutter; still reachable via shortcuts if defined. */
+const HIDDEN = new Set<string>(["angle", "ellipse", "polygon", "circular", "loft", "slice", "sphere"]);
+
 function groupShort(title: string): string {
-  if (title.toLowerCase().includes("esbo")) return "Esboço";
-  if (title.toLowerCase().includes("sólid") || title.toLowerCase().includes("construir")) return "Sólido";
-  if (title.toLowerCase().includes("modif")) return "Modif.";
-  return title.slice(0, 6);
+  const t = title.toLowerCase();
+  if (t.includes("esbo")) return "Esboço";
+  if (t.includes("sólid") || t.includes("construir") || t.includes("build")) return "Sólido";
+  if (t.includes("modif")) return "Modif.";
+  return title.slice(0, 7);
 }
 
 function shortLabel(label: string): string {
@@ -121,14 +125,10 @@ function shortLabel(label: string): string {
     Retângulo: "Ret.",
     Círculo: "Circ.",
     Arco: "Arco",
-    Ângulo: "Âng.",
-    Polígono: "Pol.",
-    Elipse: "Elip.",
     Extrusão: "Extr.",
     Furo: "Furo",
     Cubo: "Cubo",
     Cilindro: "Cil.",
-    Esfera: "Esf.",
     União: "União",
     Subtração: "Sub.",
     Mover: "Mover",
@@ -139,10 +139,7 @@ function shortLabel(label: string): string {
     Revolução: "Rev.",
     Espelho: "Esp.",
     Padrão: "Padr.",
-    Circular: "Circ.",
-    Loft: "Loft",
     Texto: "Texto",
-    Corte: "Corte",
   };
   return map[label] ?? label.slice(0, 5);
 }
@@ -154,7 +151,6 @@ function IconBtn({
   shortcut,
   testId,
   onClick,
-  onHover,
   icon,
   compact = false,
 }: {
@@ -164,30 +160,26 @@ function IconBtn({
   shortcut?: string;
   testId: string;
   onClick: () => void;
-  onHover?: () => void;
   icon: ReactNode;
   compact?: boolean;
 }) {
-  const title = shortcut ? `${fullLabel} (${shortcut})` : fullLabel;
+  const title = shortcut ? `${fullLabel.split(" — ")[0]}` : fullLabel;
   return (
     <button
       type="button"
       title={title}
-      aria-label={shortcut ? `${fullLabel}, atalho ${shortcut}` : fullLabel}
+      aria-label={shortcut ? `${label}, atalho ${shortcut}` : label}
       aria-pressed={active}
       data-testid={testId}
       onClick={onClick}
-      onMouseEnter={onHover}
       className={cn(
         "flex flex-col items-center justify-center rounded-lg transition-colors",
-        compact ? "size-11 gap-0 px-0.5" : "h-[3.15rem] w-[3.35rem] gap-0.5 px-0.5",
-        active ? "bg-gold text-white shadow-sm" : "text-ink/80 hover:bg-elevated hover:text-ink",
+        compact ? "h-11 min-w-11 gap-0.5 px-1" : "h-12 w-14 gap-1",
+        active ? "bg-gold text-white shadow-sm" : "text-ink/85 hover:bg-elevated hover:text-ink",
       )}
     >
       {icon}
-      <span className={cn("truncate text-[8px] font-medium leading-none", active ? "text-white/95" : "text-muted")}>
-        {label}
-      </span>
+      <span className={cn("text-[9px] font-medium leading-none", active ? "text-white" : "text-muted")}>{label}</span>
     </button>
   );
 }

@@ -635,28 +635,16 @@ describe("operações CAD", () => {
     expect(result.volume).toBeLessThan(40 * 40 * 20);
   });
 
-  it("gera o modelo Pacifico editável a partir do 3MF embutido", async () => {
+  it("gera placa furada paramétrica (modelo starter)", async () => {
     const { templateFeatures } = await import("../src/cad/templates");
-    const features = templateFeatures("pacifico", { scale: 0.5, rotZ: 90 });
-    expect(features).toHaveLength(1);
-    expect(features[0].type).toBe("mesh-import");
+    const features = templateFeatures("plate", { width: 60, height: 40, thickness: 5, hole: 6 });
+    expect(features.some((f) => f.type === "sketch")).toBe(true);
+    expect(features.some((f) => f.type === "extrude")).toBe(true);
+    expect(features.some((f) => f.type === "hole")).toBe(true);
     const result = evaluateProject(project(features));
     expect(result.errors).toEqual([]);
     expect(result.bodyCount).toBe(1);
     expect(result.bbox).not.toBeNull();
-    expect(result.bbox!.max[2] - result.bbox!.min[2]).toBeCloseTo(34 * 0.5, 0);
-  });
-
-  it("gera o chaveiro personalizado 3MF editável", async () => {
-    const { templateFeatures } = await import("../src/cad/templates");
-    const features = templateFeatures("chaveiro-personalizado", { scale: 1, rotZ: 0 });
-    expect(features).toHaveLength(1);
-    expect(features[0].type).toBe("mesh-import");
-    if (features[0].type !== "mesh-import") return;
-    expect(features[0].indices.length).toBeGreaterThan(1000);
-    const result = evaluateProject(project(features));
-    expect(result.errors).toEqual([]);
-    expect(result.bodyCount).toBe(1);
     expect(result.bbox!.max[2] - result.bbox!.min[2]).toBeCloseTo(5, 0);
   });
 

@@ -1,7 +1,6 @@
 import {
   FolderOpen,
   HardDriveDownload,
-  LayoutTemplate,
   PanelRight,
   Redo2,
   Save,
@@ -36,7 +35,6 @@ export function TopBar({
   const newProject = useEditor((state) => state.newProject);
   const closeProject = useEditor((state) => state.closeProject);
   const setLibraryOpen = useEditor((state) => state.setLibraryOpen);
-  const setModelsOpen = useEditor((state) => state.setModelsOpen);
   const setSideTab = useEditor((state) => state.setSideTab);
   const setAccountOpen = useEditor((state) => state.setAccountOpen);
   const setPanelOpen = useEditor((state) => state.setPanelOpen);
@@ -91,10 +89,6 @@ export function TopBar({
           >
             <Upload className="size-4" />
             <span className="hidden md:inline">Importar STL</span>
-          </Button>
-          <Button size="sm" variant="ghost" data-testid="open-models" title="Modelos prontos" onClick={() => setModelsOpen(true)}>
-            <LayoutTemplate className="size-4" />
-            <span className="hidden lg:inline">Modelos</span>
           </Button>
           <Button size="sm" variant="ghost" data-testid="open-library" title="Biblioteca local" onClick={() => setLibraryOpen(true)}>
             <FolderOpen className="size-4" />

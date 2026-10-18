@@ -16,6 +16,7 @@ export function ReverseWorkbench({ compact = false }: { compact?: boolean }) {
   const reverseSelectedMesh = useEditor((state) => state.reverseSelectedMesh);
   const fitPrimitivesFromMesh = useEditor((state) => state.fitPrimitivesFromMesh);
   const applyCadQueryCode = useEditor((state) => state.applyCadQueryCode);
+  const applyTemplate = useEditor((state) => state.applyTemplate);
   const selection = useEditor((state) => state.selection);
   const project = useEditor((state) => state.project);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -209,6 +210,30 @@ export function ReverseWorkbench({ compact = false }: { compact?: boolean }) {
               if (file) onFile(file);
             }}
           />
+        </div>
+
+        <div className="mt-3 rounded-xl border border-line bg-elevated/50 p-2.5">
+          <p className="text-[11px] text-muted">Sem STL? Comece por uma peça paramétrica limpa.</p>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            <Button
+              type="button"
+              size="sm"
+              variant="line"
+              data-testid="starter-plate"
+              onClick={() => void applyTemplate("plate")}
+            >
+              Placa + furo
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="line"
+              data-testid="starter-keychain"
+              onClick={() => void applyTemplate("keychain")}
+            >
+              Chaveiro
+            </Button>
+          </div>
         </div>
 
         {error ? <p className="mt-2 text-xs text-danger">{error}</p> : null}

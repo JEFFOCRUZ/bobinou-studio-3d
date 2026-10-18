@@ -6,7 +6,6 @@ import { AccountDialog } from "./components/AccountDialog";
 import { ContextMenu } from "./components/ContextMenu";
 import { ExportDialog } from "./components/ExportDialog";
 import { LibraryDialog } from "./components/LibraryDialog";
-import { ModelsDialog } from "./components/ModelsDialog";
 import { ReverseDialog } from "./components/ReverseDialog";
 import { SideDock } from "./components/SideDock";
 import { StatusBar } from "./components/StatusBar";
@@ -212,7 +211,6 @@ export default function App() {
 
       <ContextMenu />
       <LibraryDialog />
-      <ModelsDialog />
       <ReverseDialog />
       <AccountDialog />
       <ExportDialog report={report} onClose={() => setReport(null)} />
