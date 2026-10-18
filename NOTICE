@@ -15,6 +15,7 @@ backend Python/build123d do ReverseCAD.
 
 A reconstrução STL → código CadQuery-like foi inspirada no paper/projeto
 CAD-Recode (https://github.com/filaPro/cad-recode, arXiv:2412.14042,
-ICCV 2025). O BOBINOU não inclui os pesos neurais nem o código PyTorch do
-CAD-Recode (CC-BY-NC); usa heurísticas locais no navegador e o kernel
-Replicad/Open CASCADE.
+ICCV 2025). Referência vendored em third_party/cad-recode/ (LICENSE CC-BY-NC-4.0,
+classe do demo e exemplos de programa). O BOBINOU não redistribui pesos
+neurais; importa o dialeto CadQuery do CAD-Recode (sketch/segment/arc/extrude/union)
+para recursos B-Rep no kernel Replicad/Open CASCADE.

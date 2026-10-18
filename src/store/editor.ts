@@ -8,6 +8,7 @@ import { parseObj } from "../cad/objImport";
 import { parse3mf } from "../cad/threeMfImport";
 import { placementFromFace } from "../cad/holePlace";
 import { featuresFromCadQueryCode } from "../cad/cadRecode";
+import { importCadRecodeProgram } from "../cad/cadquery/parseCadRecode";
 import { analyzeMeshForReverse, featuresFromReverseAnalysis } from "../cad/reverseEngineer";
 import { parseStlMesh } from "../cad/stlMesh";
 import type { Feature, PlaneId, ProjectFile, RebuildResult, Selection, SketchEntity, SketchFeature, Tool, Vec3 } from "../cad/types";
@@ -232,7 +233,8 @@ export const useEditor = create<EditorState>((set, get) => ({
   },
   applyCadQueryCode: (code, name = "CadQuery") => {
     try {
-      const features = featuresFromCadQueryCode(code, name);
+      const report = importCadRecodeProgram(code, name);
+      const features = report.features;
       get().commit((project) => ({
         ...project,
         name: project.features.length === 0 ? name : project.name,
@@ -245,9 +247,22 @@ export const useEditor = create<EditorState>((set, get) => ({
         reverseOpen: false,
         panelOpen: true,
       });
-      get().flash(`Código CAD aplicado (${features.length} recurso${features.length === 1 ? "" : "s"}).`, "ok");
+      get().flash(report.summary, "ok");
     } catch (error) {
-      get().flash(error instanceof Error ? error.message : "Código CadQuery inválido.", "error");
+      // fallback to thin wrapper
+      try {
+        const features = featuresFromCadQueryCode(code, name);
+        get().commit((project) => ({
+          ...project,
+          name: project.features.length === 0 ? name : project.name,
+          updatedAt: new Date().toISOString(),
+          features: [...project.features, ...features],
+        }));
+        set({ tool: "select", selection: { kind: "feature", featureId: features[0].id }, reverseOpen: false, panelOpen: true });
+        get().flash(`Código CAD importado (${features.length} recursos).`, "ok");
+      } catch {
+        get().flash(error instanceof Error ? error.message : "Código CadQuery inválido.", "error");
+      }
     }
   },
   importStlFile: (buffer, fileName) => {

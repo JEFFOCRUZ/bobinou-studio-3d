@@ -1,0 +1,10 @@
+CAD-Recode (https://github.com/filaPro/cad-recode)
+License: Creative Commons Attribution-NonCommercial 4.0 International (CC-BY-NC-4.0)
+Paper: CAD-Recode: Reverse Engineering CAD Code from Point Clouds (ICCV 2025)
+arXiv: https://arxiv.org/abs/2412.14042
+
+This folder vendors documentation, the demo model class (reference only),
+and example CadQuery programs for parser tests.
+
+BOBINOU does NOT redistribute neural network weights.
+Commercial use of CAD-Recode weights/code requires compliance with CC-BY-NC-4.0.

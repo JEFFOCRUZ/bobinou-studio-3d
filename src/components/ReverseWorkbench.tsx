@@ -221,7 +221,7 @@ export function ReverseWorkbench({ compact = false }: { compact?: boolean }) {
               </Button>
               {codeDraft.trim() ? (
                 <Button type="button" size="sm" variant="line" data-testid="workbench-apply-code" onClick={applyCode}>
-                  Aplicar código
+                  Importar tudo
                 </Button>
               ) : null}
               <Button type="button" size="sm" variant="line" onClick={reset}>
@@ -252,7 +252,7 @@ export function ReverseWorkbench({ compact = false }: { compact?: boolean }) {
                 className="w-full resize-y rounded-xl border border-line bg-elevated/80 p-2 font-mono text-[10px] leading-relaxed text-ink outline-none focus:border-gold"
               />
               <Button type="button" size="sm" variant="gold" className="mt-2" data-testid="workbench-paste-apply" onClick={applyCode}>
-                Aplicar código
+                Importar tudo do código
               </Button>
             </div>
           ) : null}

@@ -5,9 +5,12 @@
  * Local heuristics only — does not ship or call the CAD-Recode neural weights
  * (CC-BY-NC). Paper: https://arxiv.org/abs/2412.14042
  */
+import { importCadRecodeProgram } from "./cadquery/parseCadRecode";
 import { uid } from "./id";
 import { meshVolumeEstimate } from "./objImport";
 import type { Feature, PlaneId, Vec3 } from "./types";
+
+export { importCadRecodeProgram } from "./cadquery/parseCadRecode";
 
 export type CadRecodeStrategy = "box" | "cylinder" | "sphere" | "plate-holes" | "mesh";
 
@@ -159,142 +162,9 @@ export function reconstructCadFromMesh(
   };
 }
 
-/** Parse a small CadQuery-like subset into BOBINOU features. */
+/** Import everything from a CadQuery / CAD-Recode program into BOBINOU features. */
 export function featuresFromCadQueryCode(code: string, name = "CadQuery"): Feature[] {
-  const text = code.replace(/\r/g, "\n");
-  const features: Feature[] = [];
-
-  const box = text.match(/\.box\(\s*([-+\d.eE]+)\s*,\s*([-+\d.eE]+)\s*,\s*([-+\d.eE]+)\s*\)/);
-  const rectExtrude = text.match(/\.rect\(\s*([-+\d.eE]+)\s*,\s*([-+\d.eE]+)\s*\)\.extrude\(\s*([-+\d.eE]+)\s*\)/);
-  const circleExtrude = text.match(/\.circle\(\s*([-+\d.eE]+)\s*\)\.extrude\(\s*([-+\d.eE]+)\s*\)/);
-  const cylinder = text.match(/\.cylinder\(\s*([-+\d.eE]+)\s*,\s*([-+\d.eE]+)\s*\)/);
-  const sphere = text.match(/\.sphere\(\s*([-+\d.eE]+)\s*\)/);
-  const origin = text.match(/origin\s*=\s*\(\s*([-+\d.eE]+)\s*,\s*([-+\d.eE]+)\s*,\s*([-+\d.eE]+)\s*\)/);
-  const position: Vec3 = origin
-    ? [num(origin[1]), num(origin[2]), num(origin[3])]
-    : [0, 0, 0];
-
-  const holeMatches = [...text.matchAll(/\.hole\(\s*([-+\d.eE]+)\s*(?:,\s*([-+\d.eE]+)\s*)?\)/g)];
-  const pushHoleMatches = [...text.matchAll(/\.pushPoints\(\[(.*?)\]\)\.hole\(\s*([-+\d.eE]+)/gs)];
-
-  if (rectExtrude) {
-    const width = Math.abs(num(rectExtrude[1]));
-    const height = Math.abs(num(rectExtrude[2]));
-    const distance = Math.abs(num(rectExtrude[3]));
-    const sketchId = uid();
-    features.push({
-      type: "sketch",
-      id: sketchId,
-      name: `${name} esboço`,
-      plane: "XY",
-      origin: [0, 0, 0],
-      entities: [{ kind: "rectangle", id: uid(), centerX: position[0], centerY: position[1], width, height }],
-    });
-    const extrudeId = uid();
-    features.push({
-      type: "extrude",
-      id: extrudeId,
-      name: `${name} extrusão`,
-      sketchId,
-      distance,
-      direction: 1,
-      operation: "new",
-    });
-    for (const match of holeMatches) {
-      features.push({
-        type: "hole",
-        id: uid(),
-        name: "Furo",
-        diameter: Math.abs(num(match[1])),
-        plane: "XY",
-        origin: [0, 0, 0],
-        position: [position[0], position[1]],
-        through: true,
-        depth: distance,
-        targetId: extrudeId,
-      });
-    }
-    return features;
-  }
-
-  if (box) {
-    const width = Math.abs(num(box[1]));
-    const depth = Math.abs(num(box[2]));
-    const height = Math.abs(num(box[3]));
-    const boxId = uid();
-    features.push({
-      type: "box",
-      id: boxId,
-      name,
-      width,
-      depth,
-      height,
-      position,
-      rotation: [0, 0, 0],
-    });
-    for (const match of holeMatches) {
-      features.push({
-        type: "hole",
-        id: uid(),
-        name: "Furo",
-        diameter: Math.abs(num(match[1])),
-        plane: "XY",
-        origin: [0, 0, 0],
-        position: [position[0], position[1]],
-        through: true,
-        depth: height,
-        targetId: boxId,
-      });
-    }
-    // pushPoints([(x,y),...]).hole(d)
-    for (const block of pushHoleMatches) {
-      const diameter = Math.abs(num(block[2]));
-      const pairs = [...block[1].matchAll(/\(\s*([-+\d.eE]+)\s*,\s*([-+\d.eE]+)\s*\)/g)];
-      for (const pair of pairs) {
-        features.push({
-          type: "hole",
-          id: uid(),
-          name: "Furo",
-          diameter,
-          plane: "XY",
-          origin: [0, 0, 0],
-          position: [num(pair[1]), num(pair[2])],
-          through: true,
-          depth: height,
-          targetId: boxId,
-        });
-      }
-    }
-    return features;
-  }
-
-  if (circleExtrude || cylinder) {
-    const radius = circleExtrude ? Math.abs(num(circleExtrude[1])) : Math.abs(num(cylinder![2]));
-    const height = circleExtrude ? Math.abs(num(circleExtrude[2])) : Math.abs(num(cylinder![1]));
-    features.push({
-      type: "cylinder",
-      id: uid(),
-      name,
-      radius,
-      height,
-      position,
-      rotation: [0, 0, 0],
-    });
-    return features;
-  }
-
-  if (sphere) {
-    features.push({
-      type: "sphere",
-      id: uid(),
-      name,
-      radius: Math.abs(num(sphere[1])),
-      position,
-    });
-    return features;
-  }
-
-  throw new Error("Código CadQuery não reconhecido. Use .box, .rect().extrude, .circle().extrude, .cylinder ou .sphere.");
+  return importCadRecodeProgram(code, name).features;
 }
 
 function featuresFromPlate(
@@ -553,10 +423,6 @@ function summarize(strategy: CadRecodeStrategy, confidence: number, size: Vec3, 
   if (strategy === "cylinder") return `Cilindro ≈ ${dims} → código CadQuery (${pct}%).`;
   if (strategy === "sphere") return `Esfera ≈ Ø${Math.max(...size).toFixed(1)} mm → código CadQuery (${pct}%).`;
   return `Malha ${dims} — forma livre mantida.`;
-}
-
-function num(value: string): number {
-  return Number(value);
 }
 
 function round1(value: number): number {
