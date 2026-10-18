@@ -41,8 +41,8 @@ export function ObjectTree({ variant = "history" }: { variant?: "groups" | "hist
         {features.length === 0 ? (
           <p className="px-2 text-xs leading-relaxed text-muted">
             {variant === "groups"
-              ? "Nenhum item ainda. Abra Modelos ou desenhe um retângulo (R)."
-              : "A história lista esboços e operações. Comece com Modelos ou um retângulo (R)."}
+              ? "Nenhum item ainda. Importe um STL no Modelador ou desenhe um retângulo (R)."
+              : "A história lista esboços e operações. Comece importando um STL ou com um retângulo (R)."}
           </p>
         ) : null}
         <ul className="flex flex-col gap-0.5">

@@ -1,11 +1,12 @@
 # BOBINOU STUDIO 3D
 
-Modelador CAD no navegador para peças de impressão 3D. A geometria de verdade é um sólido B-Rep calculado pelo Open CASCADE (WebAssembly). A malha do Three.js só mostra o resultado.
+Modelador CAD no navegador para peças de impressão 3D. O fluxo principal é **STL/scan → sólido paramétrico editável**; a geometria de verdade é B-Rep (Open CASCADE / WebAssembly). Interface no estilo claro com painéis flutuantes. A malha do Three.js só mostra o resultado.
 
-**Crie. Modele. Imprima.**
+**Importe. Edite. Imprima.**
 
 ## O que já funciona
 
+- **Modelador principal:** importar STL/scan, classificar caixa/cilindro/esfera e gerar recursos editáveis (inspirado em [reverscad](https://github.com/Shugar86/reverscad)).
 - Viewport com órbita, zoom, pan, grade em milímetros e vistas frontal, superior, lateral e isométrica.
 - Seleção de sólido, face e aresta.
 - Esboço: linha, retângulo e círculo, com cotas numéricas e desenho na grade.
@@ -16,7 +17,6 @@ Modelador CAD no navegador para peças de impressão 3D. A geometria de verdade 
 - Projetos paramétricos em JSON, salvos neste navegador.
 - Nuvem opcional via Supabase.
 - Exportação STL binária (milímetros) e STEP.
-- **ReverseCAD** (inspirado em [reverscad](https://github.com/Shugar86/reverscad)): importa STL/scan, classifica caixa/cilindro/esfera e gera sólido paramétrico editável no navegador.
 
 ## Rodar localmente
 

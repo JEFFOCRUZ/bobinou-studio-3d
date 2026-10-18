@@ -209,16 +209,16 @@ export function Viewport() {
             }}
           />
           <ViewButton
+            testId="open-reverse-viewport"
+            label="Importar STL"
+            title="Importar STL e gerar modelo editável"
+            onClick={() => useEditor.getState().setReverseOpen(true)}
+          />
+          <ViewButton
             testId="open-models-viewport"
             label="Modelos"
             title="Biblioteca de modelos"
             onClick={() => useEditor.getState().setModelsOpen(true)}
-          />
-          <ViewButton
-            testId="open-reverse-viewport"
-            label="Reverse"
-            title="ReverseCAD — STL → editável"
-            onClick={() => useEditor.getState().setReverseOpen(true)}
           />
         </div>
         <div className="rounded-2xl glass-panel px-2.5 py-1.5 text-[10px] uppercase tracking-[0.12em] text-muted">
@@ -227,7 +227,7 @@ export function Viewport() {
       </div>
 
       {!contextHint ? (
-        <div className="absolute bottom-12 left-[428px] z-10 flex flex-wrap items-center gap-0.5 rounded-2xl glass-panel p-1 max-md:left-3">
+        <div className="absolute bottom-12 left-[448px] z-10 flex flex-wrap items-center gap-0.5 rounded-2xl glass-panel p-1 max-md:left-3">
           <ViewButton
             testId="start-sketch"
             label="Novo esboço"
@@ -257,12 +257,17 @@ export function Viewport() {
       ) : null}
 
       {kernel.phase === "ready" && (model?.bodies.length ?? 0) === 0 && !isDrawing(tool) && tool === "select" ? (
-        <div className="pointer-events-none absolute left-1/2 top-1/2 w-[min(100%-2rem,26rem)] -translate-x-1/2 -translate-y-1/2 text-center">
-          <div className="rounded-2xl glass-panel px-5 py-4">
-            <p className="text-sm font-medium text-ink">Espaço de modelagem</p>
+        <div className="pointer-events-none absolute left-1/2 top-1/2 w-[min(100%-2rem,28rem)] -translate-x-1/2 -translate-y-1/2 text-center max-md:top-[42%]">
+          <div className="rounded-2xl glass-panel px-6 py-5">
+            <p className="text-[11px] font-semibold tracking-[0.18em] text-gold">BOBINOU STUDIO 3D</p>
+            <p className="mt-2 text-base font-semibold text-ink">De scan a modelo editável</p>
             <p className="mt-1.5 text-xs leading-relaxed text-muted">
-              Abra <span className="font-medium text-gold">Modelos</span> ou pressione{" "}
-              <kbd className="rounded border border-line bg-white px-1 font-mono text-[10px]">R</kbd> e extruda com{" "}
+              Importe um <span className="font-medium text-ink">STL</span> no painel Modelador à esquerda.
+              O studio gera caixa, cilindro ou esfera paramétrica — depois você edita furo, extrusão e medidas.
+            </p>
+            <p className="mt-3 text-[11px] text-muted">
+              Ou desenhe do zero com{" "}
+              <kbd className="rounded border border-line bg-white px-1 font-mono text-[10px]">R</kbd> e{" "}
               <kbd className="rounded border border-line bg-white px-1 font-mono text-[10px]">E</kbd>.
             </p>
           </div>

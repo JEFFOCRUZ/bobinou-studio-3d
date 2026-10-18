@@ -9,6 +9,7 @@ import { Inspector } from "./components/Inspector";
 import { LibraryDialog } from "./components/LibraryDialog";
 import { ModelsDialog } from "./components/ModelsDialog";
 import { ReverseDialog } from "./components/ReverseDialog";
+import { ReverseWorkbench } from "./components/ReverseWorkbench";
 import { ObjectTree } from "./components/ObjectTree";
 import { StatusBar } from "./components/StatusBar";
 import { ToolRail } from "./components/ToolRail";
@@ -31,7 +32,9 @@ export default function App() {
   const clearConfirm = useEditor((state) => state.clearConfirm);
   const panelOpen = useEditor((state) => state.panelOpen);
   const toast = useEditor((state) => state.toast);
+  const featureCount = useEditor((state) => state.project.features.length);
   const kernelBusy = useEditor((state) => state.kernel.busy || state.kernel.phase === "loading");
+  const emptyProject = featureCount === 0;
 
   useEffect(() => {
     const kernel = getKernel();
@@ -165,11 +168,11 @@ export default function App() {
         <Viewport />
 
         <div className="pointer-events-none absolute inset-0 z-20 hidden md:block">
-          <aside className="pointer-events-auto absolute bottom-12 left-3 top-3 flex w-[200px] flex-col overflow-hidden rounded-2xl glass-panel">
-            <ObjectTree variant="groups" />
+          <aside className="pointer-events-auto absolute bottom-12 left-3 top-3 flex w-[220px] flex-col overflow-hidden rounded-2xl glass-panel">
+            {emptyProject ? <ReverseWorkbench /> : <ObjectTree variant="groups" />}
           </aside>
 
-          <div className="pointer-events-auto absolute bottom-12 left-[220px] top-3 flex w-[196px] flex-col">
+          <div className="pointer-events-auto absolute bottom-12 left-[240px] top-3 flex w-[196px] flex-col">
             <ToolRail />
           </div>
 
@@ -180,11 +183,16 @@ export default function App() {
             )}
           >
             <Inspector />
-            <ObjectTree variant="history" />
+            {!emptyProject ? <ObjectTree variant="history" /> : null}
           </aside>
         </div>
 
         <div className="md:hidden">
+          {emptyProject ? (
+            <aside className="absolute inset-x-2 top-2 z-20 max-h-[42%] overflow-hidden rounded-2xl glass-panel">
+              <ReverseWorkbench />
+            </aside>
+          ) : null}
           <div className="absolute inset-x-0 bottom-8 z-20 px-2">
             <ToolRail horizontal />
           </div>
@@ -195,7 +203,7 @@ export default function App() {
             )}
           >
             <Inspector />
-            <ObjectTree variant="history" />
+            {!emptyProject ? <ObjectTree variant="history" /> : null}
           </aside>
         </div>
 

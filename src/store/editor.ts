@@ -199,9 +199,9 @@ export const useEditor = create<EditorState>((set, get) => ({
         reverseOpen: false,
         panelOpen: true,
       });
-      get().flash(`ReverseCAD: ${analysis.summary}`, "ok");
+      get().flash(`Modelo gerado: ${analysis.summary}`, "ok");
     } catch (error) {
-      get().flash(error instanceof Error ? error.message : "Não foi possível reverter o STL.", "error");
+      get().flash(error instanceof Error ? error.message : "Não foi possível gerar o sólido a partir do STL.", "error");
     }
   },
   reverseSelectedMesh: (featureId) => {
@@ -225,23 +225,14 @@ export const useEditor = create<EditorState>((set, get) => ({
       set({ tool: "select", selection: { kind: "feature", featureId: built[0].id }, reverseOpen: false });
       get().flash(`Malha convertida: ${analysis.summary}`, "ok");
     } catch (error) {
-      get().flash(error instanceof Error ? error.message : "Falha ao reverter a malha.", "error");
+      get().flash(error instanceof Error ? error.message : "Falha ao converter a malha.", "error");
     }
   },
   importStlFile: (buffer, fileName) => {
     try {
       const mesh = parseStlMesh(buffer, fileName);
-      get().addFeature({
-        type: "mesh-import",
-        id: uid(),
-        name: mesh.name,
-        positions: mesh.positions,
-        indices: mesh.indices,
-        translation: [0, 0, 0],
-        rotation: [0, 0, 0],
-        scale: 1,
-      });
-      get().flash(`STL “${mesh.name}” importado. Use ReverseCAD para gerar sólido editável.`, "ok");
+      // Fluxo principal do modelador: STL → sólido paramétrico editável.
+      get().reverseFromStl(mesh);
     } catch (error) {
       get().flash(error instanceof Error ? error.message : "Falha ao importar STL.", "error");
     }

@@ -69,15 +69,15 @@ export function ReverseDialog() {
         setOpen(next);
         if (!next) reset();
       }}
-      title="ReverseCAD — STL → editável"
-      description="Inspirado no ReverseCAD: analisa a malha e gera caixa, cilindro ou esfera paramétrica para editar no BOBINOU."
+      title="Importar STL"
+      description="BOBINOU STUDIO 3D analisa a malha e gera caixa, cilindro ou esfera paramétrica para você editar."
       testId="reverse-dialog"
       wide
     >
       <div className="flex flex-col gap-3">
         <p className="text-xs leading-relaxed text-muted">
-          Fluxo Process Scan simplificado no navegador (sem Python). Formas livres ficam como malha; sólidos
-          claros viram recursos B-Rep editáveis.
+          Fluxo principal do modelador: scan/STL → sólido editável no navegador. Formas livres ficam como malha;
+          sólidos claros viram recursos B-Rep.
         </p>
 
         <div className="flex flex-wrap gap-2">
@@ -86,7 +86,7 @@ export function ReverseDialog() {
           </Button>
           {selectedMesh ? (
             <Button type="button" variant="line" data-testid="reverse-from-mesh" onClick={applyMesh}>
-              Reverter malha selecionada
+              Converter malha selecionada
             </Button>
           ) : null}
           <input

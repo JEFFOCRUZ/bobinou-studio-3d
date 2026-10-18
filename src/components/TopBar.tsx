@@ -49,7 +49,7 @@ export function TopBar({
 
   return (
     <header className="relative z-30 flex h-12 shrink-0 items-center gap-1 border-b border-black/5 bg-white/85 px-3 backdrop-blur-xl">
-      <Logo compact />
+      <Logo />
       <div className="mx-1 hidden h-5 w-px bg-line sm:block" />
 
       <label className="flex min-w-0 items-center gap-1 rounded-lg px-1.5 py-1 hover:bg-black/[0.03]">
@@ -58,7 +58,7 @@ export function TopBar({
           aria-label="Nome do projeto"
           value={name}
           onChange={(event) => rename(event.target.value)}
-          className="min-w-0 max-w-44 truncate bg-transparent text-sm font-medium text-ink outline-none"
+          className="min-w-0 max-w-36 truncate bg-transparent text-sm font-medium text-ink outline-none"
         />
         <ChevronDown className="size-3.5 shrink-0 text-muted" />
         {dirty ? <span className="ml-1 size-1.5 rounded-full bg-gold" title="Alterado" /> : null}
@@ -75,9 +75,9 @@ export function TopBar({
       </nav>
 
       <div className="mx-auto hidden items-center gap-2 rounded-full bg-elevated/80 px-3 py-1 text-xs text-muted xl:flex">
-        <span>Modelagem no navegador</span>
-        <button type="button" className="font-medium text-gold hover:text-gold-dim" onClick={() => setModelsOpen(true)}>
-          Abrir modelos
+        <span>STL → sólido editável</span>
+        <button type="button" className="font-medium text-gold hover:text-gold-dim" onClick={() => setReverseOpen(true)}>
+          Importar scan
         </button>
       </div>
 
@@ -97,13 +97,13 @@ export function TopBar({
           <Button size="sm" variant="ghost" data-testid="new-project" title="Novo projeto" onClick={() => guardUnsaved(newProject)}>
             Novo
           </Button>
-          <Button size="sm" variant="ghost" data-testid="open-models" title="Modelos para personalizar" onClick={() => setModelsOpen(true)}>
+          <Button size="sm" variant="gold" data-testid="open-reverse" title="Importar STL e gerar modelo editável" onClick={() => setReverseOpen(true)}>
+            <Upload className="size-4" />
+            <span className="hidden md:inline">Importar STL</span>
+          </Button>
+          <Button size="sm" variant="ghost" data-testid="open-models" title="Modelos prontos para personalizar" onClick={() => setModelsOpen(true)}>
             <LayoutTemplate className="size-4" />
             <span className="hidden md:inline">Modelos</span>
-          </Button>
-          <Button size="sm" variant="ghost" data-testid="open-reverse" title="ReverseCAD — STL → editável" onClick={() => setReverseOpen(true)}>
-            <Upload className="size-4 rotate-180" />
-            <span className="hidden md:inline">Reverse</span>
           </Button>
           <Button size="sm" variant="ghost" data-testid="open-library" title="Biblioteca local" onClick={() => setLibraryOpen(true)}>
             <FolderOpen className="size-4" />
@@ -113,9 +113,9 @@ export function TopBar({
             <HardDriveDownload className="size-4" />
             <span className="hidden xl:inline">Abrir</span>
           </Button>
-          <Button size="sm" variant="ghost" data-testid="import-obj" title="Importar .OBJ, .3MF ou .STL" onClick={() => objRef.current?.click()}>
+          <Button size="sm" variant="ghost" data-testid="import-obj" title="Importar .OBJ ou .3MF" onClick={() => objRef.current?.click()}>
             <Upload className="size-4" />
-            <span className="hidden xl:inline">Importar</span>
+            <span className="hidden xl:inline">Malha</span>
           </Button>
           <input
             ref={fileRef}
