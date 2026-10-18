@@ -7,6 +7,8 @@ import { buildTemplate, type TemplateId, type TemplateParams } from "../cad/temp
 import { parseObj } from "../cad/objImport";
 import { parse3mf } from "../cad/threeMfImport";
 import { placementFromFace } from "../cad/holePlace";
+import { analyzeMeshForReverse, featuresFromReverseAnalysis } from "../cad/reverseEngineer";
+import { parseStlMesh } from "../cad/stlMesh";
 import type { Feature, PlaneId, ProjectFile, RebuildResult, Selection, SketchEntity, SketchFeature, Tool, Vec3 } from "../cad/types";
 import { downloadProjectFile } from "../persistence/file";
 import { deleteStoredProject, restoreLastProject, setLastProjectId, upsertProject } from "../persistence/local";
@@ -52,12 +54,17 @@ type EditorState = {
   toast: Toast;
   libraryOpen: boolean;
   modelsOpen: boolean;
+  reverseOpen: boolean;
   accountOpen: boolean;
   panelOpen: boolean;
   contextMenu: ContextMenuState;
   holeDraft: HoleDraft | null;
   confirm: { title: string; run: () => void } | null;
   setTool: (tool: Tool) => void;
+  setReverseOpen: (open: boolean) => void;
+  reverseFromStl: (mesh: { name: string; positions: number[]; indices: number[] }) => void;
+  reverseSelectedMesh: (featureId: string) => void;
+  importStlFile: (buffer: ArrayBuffer, fileName: string) => void;
   openContextMenu: (menu: ContextMenuState) => void;
   closeContextMenu: () => void;
   rotateBody: (featureId: string, degrees: number) => void;
@@ -153,6 +160,7 @@ export const useEditor = create<EditorState>((set, get) => ({
   toast: null,
   libraryOpen: false,
   modelsOpen: false,
+  reverseOpen: false,
   accountOpen: false,
   panelOpen: true,
   contextMenu: null,
@@ -173,7 +181,71 @@ export const useEditor = create<EditorState>((set, get) => ({
   setPanelOpen: (panelOpen) => set({ panelOpen }),
   setLibraryOpen: (libraryOpen) => set({ libraryOpen }),
   setModelsOpen: (modelsOpen) => set({ modelsOpen }),
+  setReverseOpen: (reverseOpen) => set({ reverseOpen }),
   setAccountOpen: (accountOpen) => set({ accountOpen }),
+  reverseFromStl: (mesh) => {
+    try {
+      const analysis = analyzeMeshForReverse(mesh.positions, mesh.indices);
+      const features = featuresFromReverseAnalysis(analysis, mesh, { keepMesh: analysis.strategy === "mesh" });
+      get().commit((project) => ({
+        ...project,
+        name: project.features.length === 0 ? mesh.name : project.name,
+        updatedAt: new Date().toISOString(),
+        features: [...project.features, ...features],
+      }));
+      set({
+        tool: "select",
+        selection: { kind: "feature", featureId: features[0].id },
+        reverseOpen: false,
+        panelOpen: true,
+      });
+      get().flash(`ReverseCAD: ${analysis.summary}`, "ok");
+    } catch (error) {
+      get().flash(error instanceof Error ? error.message : "Não foi possível reverter o STL.", "error");
+    }
+  },
+  reverseSelectedMesh: (featureId) => {
+    const feature = get().project.features.find((item) => item.id === featureId);
+    if (!feature || feature.type !== "mesh-import") {
+      get().flash("Selecione uma malha importada (OBJ/3MF/STL).", "error");
+      return;
+    }
+    try {
+      const analysis = analyzeMeshForReverse(feature.positions, feature.indices);
+      const built = featuresFromReverseAnalysis(
+        analysis,
+        { name: feature.name, positions: feature.positions, indices: feature.indices },
+        { keepMesh: false },
+      );
+      get().commit((project) => ({
+        ...project,
+        updatedAt: new Date().toISOString(),
+        features: [...project.features.filter((item) => item.id !== featureId), ...built],
+      }));
+      set({ tool: "select", selection: { kind: "feature", featureId: built[0].id }, reverseOpen: false });
+      get().flash(`Malha convertida: ${analysis.summary}`, "ok");
+    } catch (error) {
+      get().flash(error instanceof Error ? error.message : "Falha ao reverter a malha.", "error");
+    }
+  },
+  importStlFile: (buffer, fileName) => {
+    try {
+      const mesh = parseStlMesh(buffer, fileName);
+      get().addFeature({
+        type: "mesh-import",
+        id: uid(),
+        name: mesh.name,
+        positions: mesh.positions,
+        indices: mesh.indices,
+        translation: [0, 0, 0],
+        rotation: [0, 0, 0],
+        scale: 1,
+      });
+      get().flash(`STL “${mesh.name}” importado. Use ReverseCAD para gerar sólido editável.`, "ok");
+    } catch (error) {
+      get().flash(error instanceof Error ? error.message : "Falha ao importar STL.", "error");
+    }
+  },
   setModel: (model) => set({ model }),
   setKernel: (kernel) => set({ kernel }),
   flash: (message, tone = "info") => {
@@ -466,6 +538,10 @@ export const useEditor = create<EditorState>((set, get) => ({
   importMeshFile: (buffer, fileName) => {
     try {
       const lower = fileName.toLowerCase();
+      if (lower.endsWith(".stl")) {
+        get().importStlFile(buffer, fileName);
+        return;
+      }
       const mesh = lower.endsWith(".3mf")
         ? parse3mf(buffer, fileName)
         : parseObj(new TextDecoder().decode(buffer), fileName);

@@ -214,6 +214,12 @@ export function Viewport() {
             title="Biblioteca de modelos"
             onClick={() => useEditor.getState().setModelsOpen(true)}
           />
+          <ViewButton
+            testId="open-reverse-viewport"
+            label="Reverse"
+            title="ReverseCAD — STL → editável"
+            onClick={() => useEditor.getState().setReverseOpen(true)}
+          />
         </div>
         <div className="rounded-2xl glass-panel px-2.5 py-1.5 text-[10px] uppercase tracking-[0.12em] text-muted">
           1 mm · <span className="text-ink">{plane}</span>

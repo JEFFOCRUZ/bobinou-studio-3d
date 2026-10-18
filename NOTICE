@@ -7,3 +7,8 @@ licença está em node_modules/replicad-opencascadejs/LICENSE após a instalaç�
 
 A biblioteca replicad, que expõe a API de modelagem sobre esse kernel, é MIT.
 Three.js, React e as demais dependências de interface mantêm suas próprias licenças.
+
+O fluxo “ReverseCAD” (STL → sólido editável) foi inspirado no projeto
+https://github.com/Shugar86/reverscad (MIT, Copyright 2026 Shugar86). A
+implementação no BOBINOU é TypeScript próprio no navegador; não inclui o
+backend Python/build123d do ReverseCAD.

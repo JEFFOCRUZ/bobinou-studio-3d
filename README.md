@@ -16,6 +16,7 @@ Modelador CAD no navegador para peças de impressão 3D. A geometria de verdade 
 - Projetos paramétricos em JSON, salvos neste navegador.
 - Nuvem opcional via Supabase.
 - Exportação STL binária (milímetros) e STEP.
+- **ReverseCAD** (inspirado em [reverscad](https://github.com/Shugar86/reverscad)): importa STL/scan, classifica caixa/cilindro/esfera e gera sólido paramétrico editável no navegador.
 
 ## Rodar localmente
 

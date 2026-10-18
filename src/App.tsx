@@ -8,6 +8,7 @@ import { ExportDialog } from "./components/ExportDialog";
 import { Inspector } from "./components/Inspector";
 import { LibraryDialog } from "./components/LibraryDialog";
 import { ModelsDialog } from "./components/ModelsDialog";
+import { ReverseDialog } from "./components/ReverseDialog";
 import { ObjectTree } from "./components/ObjectTree";
 import { StatusBar } from "./components/StatusBar";
 import { ToolRail } from "./components/ToolRail";
@@ -206,6 +207,7 @@ export default function App() {
       <ContextMenu />
       <LibraryDialog />
       <ModelsDialog />
+      <ReverseDialog />
       <AccountDialog />
       <ExportDialog report={report} onClose={() => setReport(null)} />
       <Modal open={confirm !== null} onOpenChange={(open) => { if (!open) clearConfirm(); }} title="Alterações não salvas" testId="confirm-dialog">

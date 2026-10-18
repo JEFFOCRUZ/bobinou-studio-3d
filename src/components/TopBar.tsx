@@ -36,6 +36,7 @@ export function TopBar({
   const closeProject = useEditor((state) => state.closeProject);
   const setLibraryOpen = useEditor((state) => state.setLibraryOpen);
   const setModelsOpen = useEditor((state) => state.setModelsOpen);
+  const setReverseOpen = useEditor((state) => state.setReverseOpen);
   const setAccountOpen = useEditor((state) => state.setAccountOpen);
   const setPanelOpen = useEditor((state) => state.setPanelOpen);
   const panelOpen = useEditor((state) => state.panelOpen);
@@ -100,6 +101,10 @@ export function TopBar({
             <LayoutTemplate className="size-4" />
             <span className="hidden md:inline">Modelos</span>
           </Button>
+          <Button size="sm" variant="ghost" data-testid="open-reverse" title="ReverseCAD — STL → editável" onClick={() => setReverseOpen(true)}>
+            <Upload className="size-4 rotate-180" />
+            <span className="hidden md:inline">Reverse</span>
+          </Button>
           <Button size="sm" variant="ghost" data-testid="open-library" title="Biblioteca local" onClick={() => setLibraryOpen(true)}>
             <FolderOpen className="size-4" />
             <span className="hidden xl:inline">Biblioteca</span>
@@ -108,7 +113,7 @@ export function TopBar({
             <HardDriveDownload className="size-4" />
             <span className="hidden xl:inline">Abrir</span>
           </Button>
-          <Button size="sm" variant="ghost" data-testid="import-obj" title="Importar .OBJ ou .3MF" onClick={() => objRef.current?.click()}>
+          <Button size="sm" variant="ghost" data-testid="import-obj" title="Importar .OBJ, .3MF ou .STL" onClick={() => objRef.current?.click()}>
             <Upload className="size-4" />
             <span className="hidden xl:inline">Importar</span>
           </Button>
@@ -139,7 +144,7 @@ export function TopBar({
             ref={objRef}
             data-testid="obj-file"
             type="file"
-            accept=".obj,.3mf,model/obj,model/3mf,application/vnd.ms-package.3dmanufacturing-3dmodel+xml"
+            accept=".obj,.3mf,.stl,model/obj,model/3mf,model/stl,application/vnd.ms-package.3dmanufacturing-3dmodel+xml"
             className="hidden"
             onChange={(event) => {
               const file = event.target.files?.[0];
