@@ -1,14 +1,16 @@
-import { Box, History, Printer } from "lucide-react";
+import { Box, History, Printer, Sparkles } from "lucide-react";
 import { cn } from "../lib/cn";
 import { useEditor } from "../store/editor";
 import { Inspector } from "./Inspector";
 import { ObjectTree } from "./ObjectTree";
 import { ReverseWorkbench } from "./ReverseWorkbench";
+import { ScultaPanel } from "./ScultaPanel";
 
-/** FluidCAD-style right dock: timeline / print modules / bodies. */
+/** FluidCAD-style right dock: timeline / print modules / bodies / Sculta. */
 const TABS = [
   { id: "timeline" as const, label: "História", icon: History },
   { id: "import" as const, label: "Impressão", icon: Printer },
+  { id: "sculta" as const, label: "Sculta", icon: Sparkles },
   { id: "properties" as const, label: "Sólido", icon: Box },
 ];
 
@@ -69,6 +71,7 @@ export function SideDock() {
           </div>
         ) : null}
         {sideTab === "import" ? <ReverseWorkbench /> : null}
+        {sideTab === "sculta" ? <ScultaPanel /> : null}
         {sideTab === "properties" ? (
           <div className="flex h-full min-h-0 flex-col">
             <BodiesPanel />

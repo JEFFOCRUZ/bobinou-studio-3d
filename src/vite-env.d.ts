@@ -10,6 +10,16 @@ declare module "replicad-opencascadejs/wasm?url" {
   export default src;
 }
 
+declare module "sculta-3d/sculta.wasm?url" {
+  const src: string;
+  export default src;
+}
+
+declare module "sculta-3d/sculta.wasm" {
+  const src: string;
+  export default src;
+}
+
 declare module "*.ttf?url" {
   const src: string;
   export default src;
