@@ -7,8 +7,10 @@ import { downloadBytes, fileSlug } from "../lib/format";
 import {
   GEMINI_FREE_MODELS,
   GROQ_FREE_MODELS,
+  OLLAMA_SUGGESTED_MODELS,
   generateScultaFromPrompt,
   loadAiSettings,
+  probeOllama,
   saveAiSettings,
   type AiSettings,
 } from "../sculta/ai";
@@ -37,9 +39,10 @@ export function ScultaPanel() {
   const [copied, setCopied] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [settings, setSettings] = useState<AiSettings>(() => loadAiSettings());
+  const [ollamaStatus, setOllamaStatus] = useState("");
 
   const partSummary = useMemo(() => {
-    const lines = log.split("\n").filter((line) => line.includes("WT=") || line.startsWith("OK") || line.includes("Modo"));
+    const lines = log.split("\n").filter((line) => line.includes("WT=") || line.startsWith("OK") || /Assistente|Ollama|local|IA:/.test(line));
     return lines.slice(0, 8).join("\n");
   }, [log]);
 
@@ -98,12 +101,12 @@ export function ScultaPanel() {
         [
           result.note,
           `IA: ${result.provider} · ${result.model}`,
-          "Script gerado. " + (andRun ? "Executando…" : "Revise e clique em Executar."),
+          andRun ? "Executando no motor Sculta…" : "Revise e clique em Executar.",
         ]
           .filter(Boolean)
           .join("\n"),
       );
-      flash(result.note ?? `Script gerado via ${result.provider}.`, result.note?.includes("offline") ? "info" : "ok");
+      flash(result.note ?? `Script gerado (${result.provider}).`, "ok");
       if (andRun) await runScript(result.script);
     } catch (error) {
       flash(error instanceof Error ? error.message : "Falha na IA.", "error");
@@ -132,8 +135,20 @@ export function ScultaPanel() {
   async function copyPrompt() {
     await navigator.clipboard.writeText(CHATGPT_SCULTA_SYSTEM_PROMPT);
     setCopied(true);
-    flash("Prompt ChatGPT copiado (opcional se preferir colar script manualmente).", "ok");
+    flash("Prompt ChatGPT copiado (opcional).", "ok");
     window.setTimeout(() => setCopied(false), 2000);
+  }
+
+  async function checkOllama() {
+    setOllamaStatus("Testando…");
+    const result = await probeOllama(settings.ollamaUrl);
+    if (result.ok) {
+      setOllamaStatus(`OK · modelos: ${result.models.slice(0, 5).join(", ") || "(nenhum — rode ollama pull llama3.2)"}`);
+      flash("Ollama encontrado no seu PC.", "ok");
+    } else {
+      setOllamaStatus(result.error ?? "Não encontrado");
+      flash("Ollama não está rodando. Instale em ollama.com e rode: ollama pull llama3.2", "info");
+    }
   }
 
   const locked = busy || aiBusy;
@@ -143,20 +158,20 @@ export function ScultaPanel() {
       <div className="shrink-0 border-b border-line px-3 py-2.5">
         <div className="flex items-center gap-2">
           <Sparkles className="size-4 text-gold" />
-          <h2 className="text-[13px] font-semibold text-ink">Modelagem Sculta + IA</h2>
+          <h2 className="text-[13px] font-semibold text-ink">Modelagem Sculta</h2>
         </div>
         <p className="mt-1 text-[11px] leading-relaxed text-muted">
-          Descreva a peça em português. A IA gera Sculta-Pipe e o motor WASM cria a geometria no navegador.
-          Groq é gratuito (console.groq.com). Sem chave, usa modo offline.
+          <strong className="text-ink">Sem API:</strong> o assistente local já modela no site. Opcional: Ollama no seu PC
+          (grátis) para frases mais complexas.
         </p>
         <div className="mt-2 flex flex-wrap gap-1.5">
           <Button size="sm" variant="line" onClick={() => setShowSettings((v) => !v)} disabled={locked}>
             <KeyRound className="size-3.5" />
-            IA / chaves
+            Assistente
           </Button>
           <Button size="sm" variant="ghost" onClick={() => void copyPrompt()} disabled={locked}>
             <Copy className="size-3.5" />
-            {copied ? "Prompt copiado" : "Prompt ChatGPT"}
+            {copied ? "Copiado" : "Prompt ChatGPT"}
           </Button>
           <Button size="sm" variant="gold" onClick={() => void runScript()} disabled={locked} data-testid="sculta-run">
             {busy ? <Loader2 className="size-3.5 animate-spin" /> : <Play className="size-3.5" />}
@@ -168,7 +183,7 @@ export function ScultaPanel() {
       {showSettings ? (
         <div className="shrink-0 space-y-2 border-b border-line bg-elevated/50 px-3 py-2.5 text-[11px]">
           <label className="flex flex-col gap-1">
-            <span className="text-muted">Provedor gratuito</span>
+            <span className="text-muted">Como gerar o script</span>
             <select
               className="rounded-md border border-line bg-canvas px-2 py-1.5 text-ink"
               value={settings.provider}
@@ -178,23 +193,73 @@ export function ScultaPanel() {
                   ...settings,
                   provider,
                   model:
-                    provider === "gemini"
-                      ? GEMINI_FREE_MODELS[0]
-                      : provider === "groq"
-                        ? GROQ_FREE_MODELS[0]
-                        : "regras-locais",
+                    provider === "local"
+                      ? "assistente-local"
+                      : provider === "ollama"
+                        ? settings.ollamaModel
+                        : provider === "gemini"
+                          ? GEMINI_FREE_MODELS[0]
+                          : GROQ_FREE_MODELS[0],
                 });
               }}
             >
-              <option value="groq">Groq (grátis · recomendado)</option>
-              <option value="gemini">Google Gemini (grátis)</option>
-              <option value="offline">Só offline (sem chave)</option>
+              <option value="local">Assistente local (recomendado · zero cadastro)</option>
+              <option value="ollama">Ollama no seu PC (grátis · instale ollama.com)</option>
+              <option value="groq">Groq (precisa chave grátis)</option>
+              <option value="gemini">Gemini (precisa chave grátis)</option>
             </select>
           </label>
+
+          {settings.provider === "local" ? (
+            <p className="rounded-md border border-line bg-canvas px-2 py-1.5 text-muted">
+              Entende português com medidas: caixa, placa, furos, esfera, tubo, flange, engrenagem. Sem internet.
+            </p>
+          ) : null}
+
+          {settings.provider === "ollama" ? (
+            <>
+              <label className="flex flex-col gap-1">
+                <span className="text-muted">URL do Ollama</span>
+                <input
+                  className="rounded-md border border-line bg-canvas px-2 py-1.5 font-mono text-ink"
+                  value={settings.ollamaUrl}
+                  onChange={(event) => persistSettings({ ...settings, ollamaUrl: event.target.value })}
+                />
+              </label>
+              <label className="flex flex-col gap-1">
+                <span className="text-muted">Modelo</span>
+                <input
+                  list="ollama-models"
+                  className="rounded-md border border-line bg-canvas px-2 py-1.5 font-mono text-ink"
+                  value={settings.ollamaModel}
+                  onChange={(event) =>
+                    persistSettings({ ...settings, ollamaModel: event.target.value, model: event.target.value })
+                  }
+                />
+                <datalist id="ollama-models">
+                  {OLLAMA_SUGGESTED_MODELS.map((model) => (
+                    <option key={model} value={model} />
+                  ))}
+                </datalist>
+              </label>
+              <Button size="sm" variant="line" type="button" onClick={() => void checkOllama()}>
+                Testar Ollama
+              </Button>
+              {ollamaStatus ? <p className="text-muted">{ollamaStatus}</p> : null}
+              <p className="text-muted">
+                No seu computador: instale{" "}
+                <a className="text-gold-dim underline" href="https://ollama.com" target="_blank" rel="noreferrer">
+                  ollama.com
+                </a>
+                , depois <code className="rounded bg-canvas px-1">ollama pull llama3.2</code>
+              </p>
+            </>
+          ) : null}
+
           {settings.provider === "groq" ? (
             <>
               <label className="flex flex-col gap-1">
-                <span className="text-muted">Chave Groq (fica só neste navegador)</span>
+                <span className="text-muted">Chave Groq</span>
                 <input
                   type="password"
                   className="rounded-md border border-line bg-canvas px-2 py-1.5 font-mono text-ink"
@@ -203,53 +268,44 @@ export function ScultaPanel() {
                   onChange={(event) => persistSettings({ ...settings, groqApiKey: event.target.value })}
                 />
               </label>
-              <label className="flex flex-col gap-1">
-                <span className="text-muted">Modelo</span>
-                <select
-                  className="rounded-md border border-line bg-canvas px-2 py-1.5 text-ink"
-                  value={settings.model}
-                  onChange={(event) => persistSettings({ ...settings, model: event.target.value })}
-                >
-                  {GROQ_FREE_MODELS.map((model) => (
-                    <option key={model} value={model}>
-                      {model}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <select
+                className="rounded-md border border-line bg-canvas px-2 py-1.5 text-ink"
+                value={settings.model}
+                onChange={(event) => persistSettings({ ...settings, model: event.target.value })}
+              >
+                {GROQ_FREE_MODELS.map((model) => (
+                  <option key={model} value={model}>
+                    {model}
+                  </option>
+                ))}
+              </select>
             </>
           ) : null}
+
           {settings.provider === "gemini" ? (
             <>
               <label className="flex flex-col gap-1">
-                <span className="text-muted">Chave Gemini (aistudio.google.com)</span>
+                <span className="text-muted">Chave Gemini</span>
                 <input
                   type="password"
                   className="rounded-md border border-line bg-canvas px-2 py-1.5 font-mono text-ink"
                   value={settings.geminiApiKey}
-                  placeholder="AIza…"
                   onChange={(event) => persistSettings({ ...settings, geminiApiKey: event.target.value })}
                 />
               </label>
-              <label className="flex flex-col gap-1">
-                <span className="text-muted">Modelo</span>
-                <select
-                  className="rounded-md border border-line bg-canvas px-2 py-1.5 text-ink"
-                  value={settings.model}
-                  onChange={(event) => persistSettings({ ...settings, model: event.target.value })}
-                >
-                  {GEMINI_FREE_MODELS.map((model) => (
-                    <option key={model} value={model}>
-                      {model}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <select
+                className="rounded-md border border-line bg-canvas px-2 py-1.5 text-ink"
+                value={settings.model}
+                onChange={(event) => persistSettings({ ...settings, model: event.target.value })}
+              >
+                {GEMINI_FREE_MODELS.map((model) => (
+                  <option key={model} value={model}>
+                    {model}
+                  </option>
+                ))}
+              </select>
             </>
           ) : null}
-          <p className="text-muted">
-            Em produção (Vercel/Cursor) também dá para usar GROQ_API_KEY no servidor — a chave não vai para o navegador.
-          </p>
         </div>
       ) : null}
 
@@ -261,13 +317,19 @@ export function ScultaPanel() {
             rows={3}
             value={prompt}
             disabled={locked}
-            placeholder='Ex.: Caixa 100×80×40 mm, parede 2 mm, quatro furos de 3 mm'
+            placeholder="Ex.: Caixa 100 mm de comprimento, 80 de largura e 40 de altura, paredes de 2 mm e quatro furos de 3 mm"
             onChange={(event) => setPrompt(event.target.value)}
             className="resize-none rounded-lg border border-line bg-canvas px-2.5 py-2 text-[12px] text-ink outline-none focus:border-gold/50"
           />
         </label>
         <div className="flex flex-wrap gap-1.5">
-          <Button size="sm" variant="gold" disabled={locked || !prompt.trim()} onClick={() => void askAi(true)} data-testid="sculta-ai-run">
+          <Button
+            size="sm"
+            variant="gold"
+            disabled={locked || !prompt.trim()}
+            onClick={() => void askAi(true)}
+            data-testid="sculta-ai-run"
+          >
             {aiBusy ? <Loader2 className="size-3.5 animate-spin" /> : <Wand2 className="size-3.5" />}
             Gerar e modelar
           </Button>
@@ -278,7 +340,7 @@ export function ScultaPanel() {
       </div>
 
       <div className="shrink-0 border-b border-line px-3 py-2">
-        <p className="mb-1.5 text-[10px] font-semibold tracking-wide text-muted uppercase">Exemplos rápidos</p>
+        <p className="mb-1.5 text-[10px] font-semibold tracking-wide text-muted uppercase">Exemplos</p>
         <div className="flex flex-wrap gap-1">
           {SCULTA_EXAMPLES.map((example) => (
             <button
@@ -287,6 +349,7 @@ export function ScultaPanel() {
               disabled={locked}
               onClick={() => {
                 setScript(example.script);
+                setPrompt(example.label);
                 void runScript(example.script);
               }}
               className="rounded-md border border-line bg-elevated px-2 py-1 text-[11px] text-ink hover:border-gold/40 hover:text-gold-dim disabled:opacity-50"
@@ -319,7 +382,7 @@ export function ScultaPanel() {
         <div className="shrink-0 rounded-lg border border-line bg-elevated/60 p-2">
           <p className="text-[10px] font-semibold tracking-wide text-muted uppercase">Status</p>
           <pre className="mt-1 max-h-28 overflow-auto whitespace-pre-wrap font-mono text-[10px] text-ink scrollbar-thin">
-            {partSummary || log || "Aguardando…"}
+            {partSummary || log || "Pronto — use o assistente local sem cadastro."}
           </pre>
         </div>
 

@@ -12,14 +12,14 @@ Aba **Sculta** (painel direito):
 2. O script Sculta-Pipe roda no navegador (WASM real, não preview fake).
 3. Exporte STL / 3MF / GLB / OBJ / STEP.
 
-**IA gratuita pronta:**
+**IA sem pagar / sem cadastro:**
 
 | Provedor | Como usar |
 |---|---|
-| **Groq** (recomendado) | Crie chave grátis em [console.groq.com](https://console.groq.com) → aba Sculta → **IA / chaves** |
-| **Gemini** | Chave em [aistudio.google.com](https://aistudio.google.com) |
-| **Offline** | Sem chave: regras locais para caixa, placa, esfera, etc. |
-| **Servidor** | Defina `GROQ_API_KEY` (ou `GEMINI_API_KEY`) no host; o front chama `/api/sculta-ai` |
+| **Assistente local** (padrão) | Já vem no site. Entende português + medidas (caixa, placa, furos, esfera…). Zero API. |
+| **Ollama no PC** | Instale [ollama.com](https://ollama.com), rode `ollama pull llama3.2`, na aba Sculta escolha Ollama. |
+| **Groq / Gemini** | Opcional, se um dia tiver chave grátis. |
+| **Servidor** | Opcional: `GROQ_API_KEY` / `GEMINI_API_KEY` → `/api/sculta-ai` |
 
 Também dá para gerar o script no ChatGPT (botão **Prompt ChatGPT**) e colar no editor.
 

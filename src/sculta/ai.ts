@@ -1,15 +1,18 @@
 import { CHATGPT_SCULTA_SYSTEM_PROMPT } from "./chatgptPrompt";
+import { runLocalCadAi } from "./localCadAi";
 
-export type AiProvider = "groq" | "gemini" | "offline";
+export type AiProvider = "local" | "ollama" | "groq" | "gemini";
 
 export type AiSettings = {
   provider: AiProvider;
   groqApiKey: string;
   geminiApiKey: string;
+  ollamaUrl: string;
+  ollamaModel: string;
   model: string;
 };
 
-const STORAGE_KEY = "bobinou-sculta-ai-settings";
+const STORAGE_KEY = "bobinou-sculta-ai-settings-v2";
 
 export const GROQ_FREE_MODELS = [
   "llama-3.3-70b-versatile",
@@ -19,29 +22,39 @@ export const GROQ_FREE_MODELS = [
 
 export const GEMINI_FREE_MODELS = ["gemini-2.0-flash", "gemini-2.0-flash-lite"] as const;
 
+export const OLLAMA_SUGGESTED_MODELS = ["llama3.2", "qwen2.5-coder:7b", "mistral", "phi3"] as const;
+
 export function loadAiSettings(): AiSettings {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<AiSettings>;
+      const provider =
+        parsed.provider === "ollama" ||
+        parsed.provider === "groq" ||
+        parsed.provider === "gemini" ||
+        parsed.provider === "local"
+          ? parsed.provider
+          : "local";
       return {
-        provider: parsed.provider === "gemini" || parsed.provider === "offline" ? parsed.provider : "groq",
+        provider,
         groqApiKey: typeof parsed.groqApiKey === "string" ? parsed.groqApiKey : "",
         geminiApiKey: typeof parsed.geminiApiKey === "string" ? parsed.geminiApiKey : "",
-        model:
-          typeof parsed.model === "string" && parsed.model
-            ? parsed.model
-            : "llama-3.3-70b-versatile",
+        ollamaUrl: typeof parsed.ollamaUrl === "string" && parsed.ollamaUrl ? parsed.ollamaUrl : "http://127.0.0.1:11434",
+        ollamaModel: typeof parsed.ollamaModel === "string" && parsed.ollamaModel ? parsed.ollamaModel : "llama3.2",
+        model: typeof parsed.model === "string" && parsed.model ? parsed.model : "assistente-local",
       };
     }
   } catch {
     /* ignore */
   }
   return {
-    provider: "groq",
+    provider: "local",
     groqApiKey: "",
     geminiApiKey: "",
-    model: "llama-3.3-70b-versatile",
+    ollamaUrl: "http://127.0.0.1:11434",
+    ollamaModel: "llama3.2",
+    model: "assistente-local",
   };
 }
 
@@ -64,51 +77,62 @@ function extractScript(text: string): string {
   return script;
 }
 
-/** Fallback local gratuito: interpreta pedidos comuns em PT sem chave de API. */
+/** @deprecated use runLocalCadAi — mantido para testes */
 export function generateOfflineScript(prompt: string, currentScript?: string): GenerateResult {
-  const p = prompt.toLowerCase();
-  let script = "";
-
-  if (/esfera|bola/.test(p)) {
-    const d = Number(p.match(/(\d+(?:[.,]\d+)?)\s*mm/)?.[1]?.replace(",", ".")) || 30;
-    script = `units("mm")\nbola = sphere(${(d / 2).toFixed(2)}, segs=48)\n  | mat("pla", color=(0.9, 0.55, 0.2))\n`;
-  } else if (/caixa|box|hollow|oca|tampa/.test(p)) {
-    script = `units("mm")
-caixa = box(100, 80, 40)
-  | shell(2, open_top=true)
-  | cut(cyl(1.5, 50), at=[(-40,-30,20), (-40,30,20), (40,-30,20), (40,30,20)])
-  | mat("pla", color=(0.2, 0.55, 0.75))
-`;
-  } else if (/placa|furos|furo/.test(p)) {
-    script = `units("mm")
-placa = box(80, 40, 5)
-  | cut(cyl(3, 12), at=[(-30,-12,0), (-30,12,0), (30,-12,0), (30,12,0)])
-  | bevel(vertical, 1)
-  | mat("petg", color=(0.35, 0.7, 0.45))
-`;
-  } else if (/cilindro|tubo/.test(p)) {
-    script = `units("mm")
-tubo = pipe(20, 16, 40)
-  | mat("pla", color=(0.3, 0.45, 0.7))
-`;
-  } else if (/aumente|altura|60/.test(p) && currentScript) {
-    script = currentScript.replace(/box\(\s*([^,]+),\s*([^,]+),\s*([^)]+)\)/, (_m, a, b) => `box(${a}, ${b}, 60)`);
-    if (script === currentScript) {
-      script = `units("mm")\npeca = box(60, 40, 60)\n  | mat("pla", color=(0.25, 0.55, 0.78))\n`;
-    }
-  } else {
-    script = `units("mm")
-peca = box(40, 30, 15)
-  | bevel(vertical, 1.5)
-  | mat("pla", color=(0.25, 0.55, 0.78))
-`;
-  }
-
+  const result = runLocalCadAi(prompt, currentScript);
   return {
-    script: script.trim() + "\n",
-    provider: "offline",
-    model: "regras-locais",
-    note: "Modo offline (sem chave). Para IA de verdade, use Groq grátis em console.groq.com",
+    script: result.script,
+    provider: "local",
+    model: result.model,
+    note: result.note,
+  };
+}
+
+export async function probeOllama(baseUrl: string): Promise<{ ok: boolean; models: string[]; error?: string }> {
+  try {
+    const response = await fetch(`${baseUrl.replace(/\/$/, "")}/api/tags`, { method: "GET" });
+    if (!response.ok) return { ok: false, models: [], error: `HTTP ${response.status}` };
+    const data = (await response.json()) as { models?: { name?: string }[] };
+    const models = (data.models ?? []).map((m) => m.name ?? "").filter(Boolean);
+    return { ok: true, models };
+  } catch (error) {
+    return {
+      ok: false,
+      models: [],
+      error: error instanceof Error ? error.message : "Ollama não respondeu (instale e rode ollama serve)",
+    };
+  }
+}
+
+async function callOllama(prompt: string, settings: AiSettings, currentScript?: string): Promise<GenerateResult> {
+  const base = settings.ollamaUrl.replace(/\/$/, "");
+  const model = settings.ollamaModel || "llama3.2";
+  const userContent = currentScript?.trim()
+    ? `Script atual:\n\`\`\`\n${currentScript}\n\`\`\`\n\nPedido: ${prompt}`
+    : prompt;
+
+  const response = await fetch(`${base}/api/chat`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model,
+      stream: false,
+      messages: [
+        { role: "system", content: CHATGPT_SCULTA_SYSTEM_PROMPT },
+        { role: "user", content: userContent },
+      ],
+    }),
+  });
+  if (!response.ok) {
+    const err = await response.text();
+    throw new Error(`Ollama: ${response.status} ${err.slice(0, 200)}`);
+  }
+  const data = (await response.json()) as { message?: { content?: string } };
+  return {
+    script: extractScript(data.message?.content ?? ""),
+    provider: "ollama",
+    model,
+    note: "Gerado pelo Ollama no seu PC (grátis, sem chave).",
   };
 }
 
@@ -194,14 +218,14 @@ async function callServer(prompt: string, currentScript?: string): Promise<Gener
       note: data.provider ? `Servidor (${data.provider})` : undefined,
     };
   } catch (error) {
-    if (error instanceof TypeError) return null; // network / no API in static host
+    if (error instanceof TypeError) return null;
     throw error;
   }
 }
 
 /**
  * Gera Sculta-Pipe a partir de português.
- * Ordem: API do servidor (GROQ_API_KEY) → Groq/Gemini com chave local → offline.
+ * Padrão: assistente local (zero API). Ollama opcional no PC. Groq/Gemini se tiver chave.
  */
 export async function generateScultaFromPrompt(
   prompt: string,
@@ -211,27 +235,39 @@ export async function generateScultaFromPrompt(
   const trimmed = prompt.trim();
   if (!trimmed) throw new Error("Digite o que deseja modelar.");
 
-  if (settings.provider === "offline") {
+  if (settings.provider === "local") {
     return generateOfflineScript(trimmed, currentScript);
+  }
+
+  if (settings.provider === "ollama") {
+    try {
+      return await callOllama(trimmed, settings, currentScript);
+    } catch (error) {
+      const offline = generateOfflineScript(trimmed, currentScript);
+      return {
+        ...offline,
+        note: `${error instanceof Error ? error.message : "Ollama falhou"}. Usei o assistente local.`,
+      };
+    }
   }
 
   const server = await callServer(trimmed, currentScript);
   if (server) return server;
 
   try {
-    if (settings.provider === "gemini") {
-      return await callGemini(trimmed, settings, currentScript);
-    }
-    return await callGroq(trimmed, settings, currentScript);
+    if (settings.provider === "gemini") return await callGemini(trimmed, settings, currentScript);
+    if (settings.provider === "groq") return await callGroq(trimmed, settings, currentScript);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    if (message === "NO_GROQ_KEY" || message === "NO_GEMINI_KEY") {
+    if (message === "NO_GROQ_KEY" || message === "NO_GEMINI_KEY" || /401|403|API/.test(message)) {
       const offline = generateOfflineScript(trimmed, currentScript);
       return {
         ...offline,
-        note: "Sem chave de IA. Usei o modo offline. Em Configurações, cole uma chave grátis do Groq (console.groq.com).",
+        note: "Sem chave válida. Usei o assistente local (sempre grátis no site).",
       };
     }
     throw error;
   }
+
+  return generateOfflineScript(trimmed, currentScript);
 }
