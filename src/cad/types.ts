@@ -318,6 +318,12 @@ export type ProjectFile = {
   name: string;
   units: "mm";
   features: Feature[];
+  /** Script Sculta-Pipe (motor WASM) — fonte editável da peça gerada por IA/colar. */
+  scultaScript?: string;
+  /** Histórico de scripts Sculta para desfazer iterações no painel. */
+  scultaHistory?: string[];
+  /** Último log do motor (WT/NM/volume). */
+  scultaLastLog?: string;
   createdAt: string;
   updatedAt: string;
 };

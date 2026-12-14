@@ -78,7 +78,7 @@ type EditorState = {
   accountOpen: boolean;
   panelOpen: boolean;
   /** Right dock: feature timeline, import/reverse, or properties. */
-  sideTab: "timeline" | "import" | "properties";
+  sideTab: "timeline" | "import" | "sculta" | "properties";
   contextMenu: ContextMenuState;
   holeDraft: HoleDraft | null;
   confirm: { title: string; run: () => void } | null;
@@ -108,7 +108,7 @@ type EditorState = {
   removeConstraint: (sketchId: string, constraintId: string) => void;
   setSelection: (selection: Selection | null) => void;
   setPanelOpen: (open: boolean) => void;
-  setSideTab: (tab: "timeline" | "import" | "properties") => void;
+  setSideTab: (tab: "timeline" | "import" | "sculta" | "properties") => void;
   setLibraryOpen: (open: boolean) => void;
   setModelsOpen: (open: boolean) => void;
   setAccountOpen: (open: boolean) => void;
@@ -204,7 +204,7 @@ export const useEditor = create<EditorState>((set, get) => ({
   reverseOpen: false,
   accountOpen: false,
   panelOpen: true,
-  sideTab: "import",
+  sideTab: "sculta",
   contextMenu: null,
   holeDraft: null,
   confirm: null,
@@ -819,7 +819,7 @@ export const useEditor = create<EditorState>((set, get) => ({
       selection: null,
       model: null,
       tool: "select",
-      sideTab: "import",
+      sideTab: "sculta",
       panelOpen: true,
       plane: "XY",
       sketchOrigin: [0, 0, 0],
@@ -835,7 +835,7 @@ export const useEditor = create<EditorState>((set, get) => ({
       selection: null,
       model: null,
       tool: "select",
-      sideTab: "import",
+      sideTab: "sculta",
       panelOpen: true,
       plane: "XY",
       sketchOrigin: [0, 0, 0],

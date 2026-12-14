@@ -25,6 +25,7 @@
     "react-dom": "^19.1.0",
     "replicad": "^1.1.0",
     "replicad-opencascadejs": "^1.1.0",
+    "sculta-3d": "^0.4.7",
     "tailwind-merge": "^3.7.0",
     "three": "^0.186.1",
     "zustand": "^5.0.15"

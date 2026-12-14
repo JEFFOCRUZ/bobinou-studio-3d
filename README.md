@@ -1,11 +1,31 @@
 # BOBINOU STUDIO CAD
 
-Modelador CAD no navegador para peças de impressão 3D. O fluxo principal é **STL/scan → sólido paramétrico editável**; a geometria de verdade é B-Rep (Open CASCADE / WebAssembly). Layout docked estilo CAD moderno (barra de ferramentas + viewport + história/propriedades). A malha do Three.js só mostra o resultado.
+Modelador CAD no navegador para peças de impressão 3D. Além do B-Rep (Open CASCADE / WebAssembly), o Studio inclui o motor **Sculta** (WASM) com modelagem por texto e IA gratuita.
 
-**Importe. Edite. Imprima.**
+**Descreva. Modele. Imprima.**
+
+## Modelagem Sculta + IA (pelo site)
+
+Aba **Sculta** (painel direito):
+
+1. Descreva a peça em português → **Gerar e modelar**.
+2. O script Sculta-Pipe roda no navegador (WASM real, não preview fake).
+3. Exporte STL / 3MF / GLB / OBJ / STEP.
+
+**IA gratuita pronta:**
+
+| Provedor | Como usar |
+|---|---|
+| **Groq** (recomendado) | Crie chave grátis em [console.groq.com](https://console.groq.com) → aba Sculta → **IA / chaves** |
+| **Gemini** | Chave em [aistudio.google.com](https://aistudio.google.com) |
+| **Offline** | Sem chave: regras locais para caixa, placa, esfera, etc. |
+| **Servidor** | Defina `GROQ_API_KEY` (ou `GEMINI_API_KEY`) no host; o front chama `/api/sculta-ai` |
+
+Também dá para gerar o script no ChatGPT (botão **Prompt ChatGPT**) e colar no editor.
 
 ## O que já funciona
 
+- **Sculta WASM:** solidificação, booleanos, shell, bevel, exportações CAD/print.
 - **Impressão 3D (aba Impressão):** catálogo de módulos (chaveiro 2 cores / gravado / **texto flutuante com stroke**, placa, plaqueta, crachá, **tag QR**, letreiro, moldura, vaso). Personalizar nome, **lote de nomes**, 3MF com **slots AMS** (`model_settings.config`). Score de imprimibilidade + overhang. STL/scan recolhido no painel.
 - **Modelador principal:** STL/scan → **Fit primitivos** (plano/caixa/cilindro/esfera, +/−) → código CadQuery → sólido editável. Inspirado em [BlenderMesh2STEP](https://github.com/DingoOz/BlenderMesh2STEP), [CAD-Recode](https://github.com/filaPro/cad-recode) e [reverscad](https://github.com/Shugar86/reverscad). **Importar tudo** do código CadQuery.
 - Viewport com órbita, zoom, pan, grade em milímetros e vistas frontal, superior, lateral e isométrica.

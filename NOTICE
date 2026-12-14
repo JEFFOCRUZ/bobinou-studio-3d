@@ -25,3 +25,12 @@ Add/Subtract) foi inspirado no workflow do BlenderMesh2STEP
 (https://github.com/DingoOz/BlenderMesh2STEP, GPL-3.0-or-later) e do add-in Reverse
 para Fusion. A matemática (mínimos quadrados) é reimplementação própria em
 TypeScript; o BOBINOU não inclui nem linka o código GPL desses projetos.
+
+O motor de modelagem Sculta (ex-Forma) é distribuído pelo pacote npm `sculta-3d`
+sob GPL-3.0-or-later (https://github.com/wrong-nebula/sculta). O módulo WebAssembly
+é carregado no navegador para avaliar scripts Sculta-Pipe, verificar malha
+estanque (WT=ok) e exportar STL/3MF/GLB/OBJ/STEP. O código-fonte do motor
+acompanha o pacote npm / repositório upstream. A interface React do Bobinou
+Studio permanece sob a licença do projeto Bobinou; ao distribuir o WASM Sculta
+junto com o site, as obrigações da GPL-3.0 do Sculta devem ser respeitadas
+(disponibilizar o código correspondente do motor e avisos de copyright).
