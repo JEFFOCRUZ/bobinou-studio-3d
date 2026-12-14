@@ -95,19 +95,30 @@ export function ScultaPanel() {
   async function askAi(andRun: boolean) {
     setAiBusy(true);
     try {
+      if (
+        (settings.provider === "groq" && !settings.groqApiKey.trim()) ||
+        (settings.provider === "gemini" && !settings.geminiApiKey.trim())
+      ) {
+        const which = settings.provider === "groq" ? "Groq" : "Gemini";
+        flash(`Cole a chave ${which} em Assistente, ou use o assistente local.`, "info");
+      }
+
       const result = await generateScultaFromPrompt(prompt, settings, script);
+      const aiLog = [
+        result.note,
+        `IA: ${result.provider} · ${result.model}`,
+        andRun ? "Executando no motor Sculta…" : "Revise e clique em Executar.",
+      ]
+        .filter(Boolean)
+        .join("\n");
       setScript(result.script);
-      setLog(
-        [
-          result.note,
-          `IA: ${result.provider} · ${result.model}`,
-          andRun ? "Executando no motor Sculta…" : "Revise e clique em Executar.",
-        ]
-          .filter(Boolean)
-          .join("\n"),
-      );
-      flash(result.note ?? `Script gerado (${result.provider}).`, "ok");
-      if (andRun) await runScript(result.script);
+      setLog(aiLog);
+      flash(result.note ?? `Script gerado (${result.provider}).`, result.note?.includes("Sem chave") ? "info" : "ok");
+      if (andRun) {
+        await runScript(result.script);
+        setLog((prev) => [aiLog, prev].filter(Boolean).join("\n"));
+        if (result.note) flash(result.note, result.note.includes("Sem chave") ? "info" : "ok");
+      }
     } catch (error) {
       flash(error instanceof Error ? error.message : "Falha na IA.", "error");
     } finally {
@@ -360,9 +371,19 @@ export function ScultaPanel() {
         </div>
       </div>
 
-      <div className="flex min-h-0 flex-1 flex-col gap-2 p-3">
-        <label className="flex min-h-0 flex-1 flex-col gap-1">
-          <span className="flex items-center gap-1 text-[11px] font-medium text-muted">
+      <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-3 scrollbar-thin">
+        <div className="shrink-0 rounded-lg border border-line bg-elevated/60 p-2">
+          <p className="text-[10px] font-semibold tracking-wide text-muted uppercase">Status</p>
+          <pre
+            data-testid="sculta-status"
+            className="mt-1 max-h-20 overflow-auto whitespace-pre-wrap font-mono text-[10px] text-ink scrollbar-thin"
+          >
+            {partSummary || log || "Pronto — use o assistente local sem cadastro."}
+          </pre>
+        </div>
+
+        <label className="flex min-h-40 flex-1 flex-col gap-1">
+          <span className="flex shrink-0 items-center gap-1 text-[11px] font-medium text-muted">
             <Wand2 className="size-3.5" />
             Script Sculta-Pipe
           </span>
@@ -373,20 +394,13 @@ export function ScultaPanel() {
             disabled={locked}
             onChange={(event) => setScript(event.target.value)}
             className={cn(
-              "min-h-32 flex-1 resize-none rounded-lg border border-line bg-canvas px-2.5 py-2",
+              "min-h-40 w-full flex-1 resize-y rounded-lg border border-line bg-canvas px-2.5 py-2",
               "font-mono text-[11px] leading-relaxed text-ink outline-none focus:border-gold/50",
             )}
           />
         </label>
 
-        <div className="shrink-0 rounded-lg border border-line bg-elevated/60 p-2">
-          <p className="text-[10px] font-semibold tracking-wide text-muted uppercase">Status</p>
-          <pre className="mt-1 max-h-28 overflow-auto whitespace-pre-wrap font-mono text-[10px] text-ink scrollbar-thin">
-            {partSummary || log || "Pronto — use o assistente local sem cadastro."}
-          </pre>
-        </div>
-
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex shrink-0 flex-wrap gap-1.5 pb-1">
           {(["stl", "3mf", "glb", "obj", "step"] as const).map((format) => (
             <Button key={format} size="sm" variant="line" disabled={locked} onClick={() => void exportFormat(format)}>
               <Download className="size-3.5" />.{format}

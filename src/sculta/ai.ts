@@ -201,7 +201,10 @@ async function callServer(prompt: string, currentScript?: string): Promise<Gener
   try {
     const response = await fetch("/api/sculta-ai", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        "X-Bobinou-Client": "studio",
+      },
       body: JSON.stringify({ prompt, currentScript }),
     });
     if (response.status === 404 || response.status === 501) return null;

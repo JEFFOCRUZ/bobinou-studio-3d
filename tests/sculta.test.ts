@@ -65,4 +65,18 @@ caixa = box(100, 80, 40)
     expect(part.watertight).toBe(true);
     expect(part.volume).toBeLessThan(100 * 80 * 40);
   });
+
+  it("avalia caixa oca com 4 furos no fundo (exemplo do painel)", async () => {
+    const wasm = readFileSync(wasmPath);
+    const script = `units("mm")
+caixa = box(100, 80, 40)
+  | shell(2, open_top=true)
+  | cut(cyl(1.5, 60), at=[(-40,-30,0), (-40,30,0), (40,-30,0), (40,30,0)])
+`;
+    const obs = await evalPipe(script, { strict: true, unit: "mm", wasm });
+    expect(obs.ok).toBe(true);
+    const part = Object.values(obs.parts)[0];
+    expect(part.watertight).toBe(true);
+    expect(part.genus).toBeGreaterThanOrEqual(4);
+  });
 });

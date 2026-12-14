@@ -7,6 +7,7 @@ import handler from "./api/sculta-ai.mjs";
 const __dirname = fileURLToPath(new URL(".", import.meta.url));
 const distDir = join(__dirname, "dist");
 const port = Number(process.env.PORT || 4317);
+const MAX_BODY_BYTES = 256 * 1024;
 
 const MIME = {
   ".html": "text/html; charset=utf-8",
@@ -33,7 +34,16 @@ function sendJson(res, status, payload) {
 
 async function readJsonBody(req) {
   const chunks = [];
-  for await (const chunk of req) chunks.push(chunk);
+  let total = 0;
+  for await (const chunk of req) {
+    total += chunk.length;
+    if (total > MAX_BODY_BYTES) {
+      const error = new Error("BODY_TOO_LARGE");
+      error.code = "BODY_TOO_LARGE";
+      throw error;
+    }
+    chunks.push(chunk);
+  }
   const raw = Buffer.concat(chunks).toString("utf8");
   if (!raw) return {};
   return JSON.parse(raw);
@@ -74,7 +84,11 @@ const server = createServer((req, res) => {
         let body = {};
         try {
           body = await readJsonBody(req);
-        } catch {
+        } catch (error) {
+          if (error && error.code === "BODY_TOO_LARGE") {
+            sendJson(res, 413, { error: "Corpo da requisição muito grande" });
+            return;
+          }
           sendJson(res, 400, { error: "JSON inválido" });
           return;
         }

@@ -28,6 +28,11 @@ export default async function handler(req, res) {
     res.status(403).json({ error: "Cross-site request blocked" });
     return;
   }
+  const client = req.headers["x-bobinou-client"];
+  if (client !== "studio") {
+    res.status(401).json({ error: "Cliente não autorizado" });
+    return;
+  }
 
   const groqKey = process.env.GROQ_API_KEY;
   const geminiKey = process.env.GEMINI_API_KEY;
@@ -36,11 +41,26 @@ export default async function handler(req, res) {
     return;
   }
 
-  const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};
+  let body = {};
+  try {
+    body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};
+  } catch {
+    res.status(400).json({ error: "JSON inválido" });
+    return;
+  }
+  const rawSize = typeof req.body === "string" ? req.body.length : JSON.stringify(body).length;
+  if (rawSize > 256 * 1024) {
+    res.status(413).json({ error: "Corpo da requisição muito grande" });
+    return;
+  }
   const prompt = String(body.prompt ?? "").trim();
   const currentScript = typeof body.currentScript === "string" ? body.currentScript : "";
   if (!prompt) {
     res.status(400).json({ error: "prompt obrigatório" });
+    return;
+  }
+  if (prompt.length > 8000 || currentScript.length > 100_000) {
+    res.status(413).json({ error: "prompt ou script longo demais" });
     return;
   }
 

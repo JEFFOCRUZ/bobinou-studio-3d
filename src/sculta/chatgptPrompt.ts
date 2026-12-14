@@ -13,11 +13,11 @@ REGRAS OBRIGATÓRIAS:
 6. Atribua o resultado a um nome claro (caixa, placa, tampa, etc.).
 7. Não use Python, CadQuery, OpenSCAD nem Three.js.
 
-EXEMPLO — caixa oca 100×80×40 mm, parede 2 mm, 4 furos Ø3 mm:
+EXEMPLO — caixa oca 100×80×40 mm, parede 2 mm, 4 furos Ø3 mm no fundo (z=0; a caixa fica centrada):
 units("mm")
 caixa = box(100, 80, 40)
   | shell(2, open_top=true)
-  | cut(cyl(1.5, 50), at=[(-40,-30,20), (-40,30,20), (40,-30,20), (40,30,20)])
+  | cut(cyl(1.5, 60), at=[(-40,-30,0), (-40,30,0), (40,-30,0), (40,30,0)])
   | mat("pla", color=(0.2, 0.55, 0.75))
 
 EXEMPLO — placa 80×40×5 mm com 4 furos Ø6 mm:
@@ -54,7 +54,7 @@ bola = sphere(15, segs=48)
     script: `units("mm")
 caixa = box(100, 80, 40)
   | shell(2, open_top=true)
-  | cut(cyl(1.5, 50), at=[(-40,-30,20), (-40,30,20), (40,-30,20), (40,30,20)])
+  | cut(cyl(1.5, 60), at=[(-40,-30,0), (-40,30,0), (40,-30,0), (40,30,0)])
   | mat("pla", color=(0.2, 0.55, 0.75))
 `,
   },

@@ -191,16 +191,18 @@ export default function App() {
 
         <div className="relative min-w-0 flex-1 bg-[#e8eaed]" data-testid="modeling-table">
           <Viewport />
-          <div className="absolute inset-x-0 bottom-0 z-20 px-2 pb-2 md:hidden">
-            <ToolRail horizontal />
-          </div>
+          {!panelOpen ? (
+            <div className="absolute inset-x-0 bottom-0 z-20 px-2 pb-2 md:hidden">
+              <ToolRail horizontal />
+            </div>
+          ) : null}
         </div>
 
         <div
           className={cn(
-            "z-20 flex shrink-0 flex-col bg-panel",
+            "z-30 flex shrink-0 flex-col bg-panel",
             panelOpen ? "flex" : "hidden",
-            "absolute inset-y-0 right-0 w-[min(100%,340px)] shadow-xl md:static md:w-[312px] md:shadow-none",
+            "absolute inset-y-0 right-0 w-[min(100%,100vw)] max-w-md shadow-xl md:static md:w-[312px] md:max-w-none md:shadow-none",
           )}
         >
           <SideDock />

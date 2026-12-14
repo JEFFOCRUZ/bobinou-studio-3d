@@ -27,10 +27,23 @@ function scultaAiDevApi(): Plugin {
         }
 
         const chunks: Buffer[] = [];
-        req.on("data", (chunk) => chunks.push(Buffer.from(chunk)));
+        let total = 0;
+        const maxBody = 256 * 1024;
+        req.on("data", (chunk) => {
+          total += chunk.length;
+          if (total > maxBody) {
+            res.statusCode = 413;
+            res.setHeader("content-type", "application/json");
+            res.end(JSON.stringify({ error: "Corpo da requisição muito grande" }));
+            req.destroy();
+            return;
+          }
+          chunks.push(Buffer.from(chunk));
+        });
         req.on("end", () => {
           void (async () => {
             try {
+              if (res.writableEnded) return;
               // @ts-expect-error local ESM API handler without types
               const { default: handler } = await import("./api/sculta-ai.mjs");
               const raw = Buffer.concat(chunks).toString("utf8");
